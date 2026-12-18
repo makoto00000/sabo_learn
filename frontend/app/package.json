@@ -15,7 +15,7 @@
     "@dnd-kit/sortable": "^8.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@next/third-parties": "^14.2.2",
-    "@sentry/nextjs": "^7.111.0",
+    "@sentry/nextjs": "^11.27.0",
     "@types/jest": "^29.5.12",
     "@types/react-scroll": "^1.8.10",
     "@types/socket.io-client": "^3.0.0",
