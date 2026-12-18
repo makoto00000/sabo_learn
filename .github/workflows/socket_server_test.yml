@@ -1,0 +1,35 @@
+name: Socket Server Test
+
+on:
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - "socket-server/**"
+      - ".github/workflows/socket_server_test.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: socket-server
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.5.0
+          cache: npm
+          cache-dependency-path: socket-server/package-lock.json
+
+      - name: install
+        run: npm ci
+
+      - name: syntax check
+        run: node --check server.js
