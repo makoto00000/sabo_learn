@@ -1,20 +1,25 @@
 # Builds the single PR comment for stage 1 (Dependabot PR investigation)
 # and finds the existing one so the workflow updates it instead of adding more.
 require "json"
+require "digest"
 
 module DependabotComment
   MARKER = "<!-- sabo-harness:dependabot-pr-comment -->".freeze
   BOT_LOGIN = "github-actions[bot]".freeze
   FOOTER = "このコメントはAIが書いた。マージの判断は人がする。".freeze
+  KEY_LINE = /^<!-- sabo-harness:key=(\h+) -->$/
+  VERSION_LINE = /^(?:Bumps|Updates) .* from \S+ to \S+/
 
   module_function
 
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
-  def render(data, run_url:)
+  # key: from update_key; only a successful comment carries it, so a failed run is retried.
+  def render(data, run_url:, key: nil)
     return failure(run_url) if data.nil?
 
     <<~MD
       #{MARKER}
+      #{"<!-- sabo-harness:key=#{key} -->" if key}
       ## 概要
       #{data.fetch("summary")}
 
@@ -43,6 +48,19 @@ module DependabotComment
     hit && hit["id"]
   end
 
+  # pr: {"title", "body"} from `gh pr view --json title,body`.
+  # Only the title and the "from X to Y" lines count; release notes may change without the versions changing.
+  def update_key(pr)
+    lines = pr.fetch("body", "").to_s.lines.map(&:strip).grep(VERSION_LINE).sort
+    Digest::SHA256.hexdigest([pr.fetch("title", ""), *lines].join("\n"))[0, 16]
+  end
+
+  def existing_key(comments)
+    id = find_comment_id(comments)
+    body = id && comments.find { |c| c["id"] == id }.fetch("body", "")
+    body && body[KEY_LINE, 1]
+  end
+
   def bullets(items)
     items.empty? ? "なし" : items.map { |i| "- #{i}" }.join("\n")
   end
@@ -67,11 +85,16 @@ if $PROGRAM_NAME == __FILE__
     rescue JSON::ParserError
       nil
     end
-    print DependabotComment.render(data, run_url: ARGV.fetch(1))
+    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2])
+  when "key"
+    puts DependabotComment.update_key(JSON.parse($stdin.read))
+  when "existing-key"
+    key = DependabotComment.existing_key(JSON.parse($stdin.read))
+    puts key if key
   when "find"
     id = DependabotComment.find_comment_id(JSON.parse($stdin.read))
     puts id if id
   else
-    abort "usage: dependabot_comment.rb render RUN_URL < structured.json | find < comments.json"
+    abort "usage: dependabot_comment.rb render RUN_URL [KEY] < structured.json | find|existing-key < comments.json | key < pr.json"
   end
 end
