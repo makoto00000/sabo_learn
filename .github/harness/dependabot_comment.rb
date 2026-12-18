@@ -35,6 +35,9 @@ module DependabotComment
       ## 人が確かめること
       #{bullets(data.fetch("manual_checks"))}
 
+      ## AIが確かめられなかったこと
+      #{bullets(data.fetch("unverified", []))}
+
       ---
       #{FOOTER} [実行ログ](#{run_url})
     MD
@@ -50,9 +53,10 @@ module DependabotComment
 
   # pr: {"title", "body"} from `gh pr view --json title,body`.
   # Only the title and the "from X to Y" lines count; release notes may change without the versions changing.
-  def update_key(pr)
+  # salt: changes when the prompt or schema changes, so a new harness investigates again.
+  def update_key(pr, salt: "")
     lines = pr.fetch("body", "").to_s.lines.map(&:strip).grep(VERSION_LINE).sort
-    Digest::SHA256.hexdigest([pr.fetch("title", ""), *lines].join("\n"))[0, 16]
+    Digest::SHA256.hexdigest([salt, pr.fetch("title", ""), *lines].join("\n"))[0, 16]
   end
 
   def existing_key(comments)
@@ -87,7 +91,7 @@ if $PROGRAM_NAME == __FILE__
     end
     print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2])
   when "key"
-    puts DependabotComment.update_key(JSON.parse($stdin.read))
+    puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
     key = DependabotComment.existing_key(JSON.parse($stdin.read))
     puts key if key
@@ -95,6 +99,6 @@ if $PROGRAM_NAME == __FILE__
     id = DependabotComment.find_comment_id(JSON.parse($stdin.read))
     puts id if id
   else
-    abort "usage: dependabot_comment.rb render RUN_URL [KEY] < structured.json | find|existing-key < comments.json | key < pr.json"
+    abort "usage: dependabot_comment.rb render RUN_URL [KEY] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
   end
 end
