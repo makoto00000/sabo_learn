@@ -1,0 +1,100 @@
+name: Dependabot PR Comment
+
+# Stage 1: Claude investigates a Dependabot PR with read-only tools and returns JSON.
+# A script (not Claude) turns it into one PR comment and keeps updating that same comment.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [ develop ]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  # Per actor: a skipped run (human or App push) must not cancel a live Dependabot run.
+  group: dependabot-pr-comment-${{ github.event.pull_request.number }}-${{ github.actor }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    # Only Dependabot's own PRs and pushes; pushes by people or other Apps skip this job.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Collect PR context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .pr-context
+          gh pr view "$PR_NUMBER" --json title,body,files > .pr-context/pr.json
+          gh pr diff "$PR_NUMBER" > .pr-context/diff.patch
+
+      - name: Load prompt and schema
+        id: cfg
+        run: |
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "prompt<<$delim"
+            cat .github/harness/dependabot_pr_comment.prompt.md
+            echo "$delim"
+            echo "schema=$(jq -c . .github/harness/dependabot_pr_comment.schema.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Investigate with Claude
+        id: claude
+        continue-on-error: true
+        # Shorter than the job, so the failure comment can still be posted.
+        timeout-minutes: 7
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          allowed_bots: "dependabot[bot]"
+          prompt: ${{ steps.cfg.outputs.prompt }}
+          # Reads inside the workspace need no allow rule in default mode.
+          # A bare Read/Grep allow rule would also pre-approve reads outside it.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
+          claude_args: >-
+            --permission-mode default
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+            --max-turns 15
+            --json-schema '${{ steps.cfg.outputs.schema }}'
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - name: Render comment
+        env:
+          STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" > body.md
+
+      - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > comments.json
+          id=$(ruby .github/harness/dependabot_comment.rb find < comments.json)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@body.md > /dev/null
+          fi
+
+      - name: Fail the job when Claude failed
+        if: steps.claude.outcome == 'failure'
+        run: |
+          echo "Claude step failed; a failure comment was posted instead."
+          exit 1
