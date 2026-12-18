@@ -7,7 +7,8 @@
     "risk",
     "breaking_changes",
     "usages",
-    "manual_checks"
+    "manual_checks",
+    "unverified"
   ],
   "properties": {
     "summary": {
@@ -52,7 +53,16 @@
       "items": {
         "type": "string"
       },
-      "maxItems": 5
+      "maxItems": 5,
+      "description": "人が手元の環境でアプリを動かして確かめること、または人が決めること"
+    },
+    "unverified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "description": "AIが調べたが、手元の資料では確かめられなかったこと"
     }
   }
 }

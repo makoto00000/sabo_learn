@@ -80,4 +80,24 @@ class DependabotWorkflowTest < Minitest::Test
     run = @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run")
     assert_includes run, "$RUNNER_TEMP/comments.json"
   end
+
+  # 2026-12-18: release notes and the CI list are gathered by the workflow, not by Claude.
+  def test_context_step_runs_before_claude_and_only_when_needed
+    ctx = step_index { |s| s["id"] == "context" }
+    assert ctx, "needs a step with id: context"
+    assert_operator ctx, :<, step_index { |s| s["id"] == "claude" }
+    assert_includes @job.fetch("steps")[ctx].fetch("if", ""), "steps.check.outputs.skip"
+  end
+
+  def test_key_is_salted_with_the_prompt_and_schema
+    run = @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run")
+    assert_includes run, "dependabot_pr_comment.prompt.md"
+    assert_includes run, "dependabot_pr_comment.schema.json"
+  end
+
+  def test_schema_separates_unverified_from_manual_checks
+    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
+    assert_includes schema.fetch("required"), "unverified"
+    assert_equal 5, schema.dig("properties", "unverified", "maxItems")
+  end
 end
