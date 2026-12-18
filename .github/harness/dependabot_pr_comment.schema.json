@@ -51,7 +51,21 @@
     "manual_checks": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "ci_can_tell"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "ci_can_tell": {
+            "type": "boolean",
+            "description": ".pr-context/ci.md にあるCIの結果を見れば分かるなら true"
+          }
+        }
       },
       "maxItems": 5,
       "description": "人が手元の環境でアプリを動かして確かめること、または人が決めること"
@@ -59,7 +73,21 @@
     "unverified": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "ci_can_tell"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "ci_can_tell": {
+            "type": "boolean",
+            "description": ".pr-context/ci.md にあるCIの結果を見れば分かるなら true"
+          }
+        }
       },
       "maxItems": 5,
       "description": "AIが調べたが、手元の資料では確かめられなかったこと"

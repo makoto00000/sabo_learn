@@ -17,6 +17,9 @@ module DependabotComment
   def render(data, run_url:, key: nil)
     return failure(run_url) if data.nil?
 
+    human, human_ci = split_by_ci(data.fetch("manual_checks"))
+    unverified, unverified_ci = split_by_ci(data.fetch("unverified", []))
+
     <<~MD
       #{MARKER}
       #{"<!-- sabo-harness:key=#{key} -->" if key}
@@ -33,11 +36,11 @@ module DependabotComment
       #{bullets(data.fetch("usages").map { |u| "`#{u.fetch("path")}`: #{u.fetch("note")}" })}
 
       ## 人が確かめること
-      #{bullets(data.fetch("manual_checks"))}
+      #{bullets(human)}
 
       ## AIが確かめられなかったこと
-      #{bullets(data.fetch("unverified", []))}
-
+      #{bullets(unverified)}
+      #{folded_ci(human_ci + unverified_ci)}
       ---
       #{FOOTER} [実行ログ](#{run_url})
     MD
@@ -63,6 +66,19 @@ module DependabotComment
     id = find_comment_id(comments)
     body = id && comments.find { |c| c["id"] == id }.fetch("body", "")
     body && body[KEY_LINE, 1]
+  end
+
+  # Items are {"text", "ci_can_tell"}; plain strings come from the older schema.
+  # Returns [texts for people, texts that CI results answer].
+  def split_by_ci(items)
+    ci, rest = items.partition { |i| i.is_a?(Hash) && i["ci_can_tell"] == true }
+    [rest, ci].map { |list| list.map { |i| i.is_a?(Hash) ? i.fetch("text") : i } }
+  end
+
+  def folded_ci(texts)
+    return "" if texts.empty?
+
+    "\n<details><summary>CIの結果で分かること（AIがそう判断した項目）</summary>\n\n#{bullets(texts)}\n\n</details>\n"
   end
 
   def bullets(items)
