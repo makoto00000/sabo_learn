@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "risk", "breaking_changes", "usages", "manual_checks"],
+  "properties": {
+    "summary": { "type": "string", "description": "何をどの版からどの版に上げるかと、影響の要約" },
+    "risk": { "type": "string", "enum": ["low", "medium", "high"] },
+    "breaking_changes": { "type": "array", "items": { "type": "string" } },
+    "usages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "note"],
+        "properties": {
+          "path": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "manual_checks": { "type": "array", "items": { "type": "string" } }
+  }
+}
