@@ -41,6 +41,26 @@ jobs:
           gh pr view "$PR_NUMBER" --json title,body,files > .pr-context/pr.json
           gh pr diff "$PR_NUMBER" > .pr-context/diff.patch
 
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      # A merge makes Dependabot rebase the other PRs. Skip Claude when the same updates
+      # already have a successful comment. Comments stay outside the workspace Claude reads.
+      - name: Skip when already investigated
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > "$RUNNER_TEMP/comments.json"
+          key=$(ruby .github/harness/dependabot_comment.rb key < .pr-context/pr.json)
+          old=$(ruby .github/harness/dependabot_comment.rb existing-key < "$RUNNER_TEMP/comments.json")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ -n "$old" ] && [ "$old" = "$key" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "The same updates were already investigated; skipping Claude."
+          fi
+
       - name: Load prompt and schema
         id: cfg
         run: |
@@ -54,6 +74,7 @@ jobs:
 
       - name: Investigate with Claude
         id: claude
+        if: steps.check.outputs.skip != 'true'
         continue-on-error: true
         # Shorter than the job, so the failure comment can still be posted.
         timeout-minutes: 7
@@ -72,21 +93,19 @@ jobs:
             --max-turns 30
             --json-schema '${{ steps.cfg.outputs.schema }}'
 
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.2'
-
       - name: Render comment
+        if: steps.check.outputs.skip != 'true'
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
-        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" > body.md
+          KEY: ${{ steps.check.outputs.key }}
+        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" > body.md
 
       - name: Create or update the comment
+        if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > comments.json
-          id=$(ruby .github/harness/dependabot_comment.rb find < comments.json)
+          id=$(ruby .github/harness/dependabot_comment.rb find < "$RUNNER_TEMP/comments.json")
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md > /dev/null
           else
