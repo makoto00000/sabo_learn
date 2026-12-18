@@ -5,10 +5,20 @@ on:
     branches: [ develop ]
     paths:
       - "backend/**"
+      - ".github/workflows/backend_test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Gemfile requires ruby 3.2.2; setup-ruby has no 3.2.2 build for ubuntu-26.04 (ubuntu-latest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.0
@@ -20,7 +30,7 @@ jobs:
         options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 20s --health-timeout 10s --health-retries 10
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -47,8 +57,13 @@ jobs:
           bundle exec rubocop
       
       - name: rspec
-        env:
-          RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY  }}
         run: |
           cd backend
           bundle exec rspec
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage/coverage.json
