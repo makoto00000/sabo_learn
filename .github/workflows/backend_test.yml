@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Gemfile requires ruby 3.2.2; setup-ruby has no 3.2.2 build for ubuntu-26.04 (ubuntu-latest)
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       mysql:
