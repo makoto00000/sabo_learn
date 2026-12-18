@@ -8,6 +8,9 @@ on:
       - ".github/workflows/harness_test.yml"
       - ".github/workflows/dependabot_pr_comment.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
