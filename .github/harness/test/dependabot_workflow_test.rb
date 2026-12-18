@@ -100,4 +100,13 @@ class DependabotWorkflowTest < Minitest::Test
     assert_includes schema.fetch("required"), "unverified"
     assert_equal 5, schema.dig("properties", "unverified", "maxItems")
   end
+
+  def test_check_items_say_whether_ci_can_tell
+    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
+    %w[manual_checks unverified].each do |k|
+      item = schema.dig("properties", k, "items")
+      assert_equal %w[ci_can_tell text], item.fetch("required").sort, k
+      assert_equal "boolean", item.dig("properties", "ci_can_tell", "type"), k
+    end
+  end
 end
