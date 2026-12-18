@@ -58,4 +58,26 @@ class DependabotWorkflowTest < Minitest::Test
     schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
     assert_equal 5, schema.dig("properties", "manual_checks", "maxItems")
   end
+
+  # 2026-12-18: skip Claude when the same updates already have a successful comment.
+  def step_index(&blk) = @job.fetch("steps").index(&blk)
+
+  def test_skip_check_runs_before_claude
+    check = step_index { |s| s["id"] == "check" }
+    assert check, "needs a step with id: check"
+    assert_operator check, :<, step_index { |s| s["id"] == "claude" }
+  end
+
+  def test_claude_render_and_post_are_skipped_when_already_investigated
+    names = ["Investigate with Claude", "Render comment", "Create or update the comment"]
+    names.each do |n|
+      step = @job.fetch("steps").find { |s| s["name"] == n }
+      assert_includes step.fetch("if", ""), "steps.check.outputs.skip", n
+    end
+  end
+
+  def test_pr_comments_are_kept_out_of_the_workspace_claude_reads
+    run = @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run")
+    assert_includes run, "$RUNNER_TEMP/comments.json"
+  end
 end
