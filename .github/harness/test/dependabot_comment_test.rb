@@ -88,4 +88,25 @@ class DependabotCommentTest < Minitest::Test
   end
 
   def bot_comment(body) = { "id" => 9, "user" => { "login" => "github-actions[bot]" }, "body" => body }
+
+  # 2026-12-18: #127 put "CIが通れば確認できる" under unverified. Claude now marks each item
+  # with ci_can_tell, and the script moves those out of the human-facing lists.
+  def test_items_that_ci_can_tell_move_to_a_folded_section
+    data = DATA.merge(
+      "manual_checks" => [{ "text" => "ログインを手で試す", "ci_can_tell" => false },
+                          { "text" => "ビルドが通るか", "ci_can_tell" => true }],
+      "unverified" => [{ "text" => "ESM化の影響", "ci_can_tell" => true }]
+    )
+    body = DependabotComment.render(data, run_url: "u")
+    human = body[/## 人が確かめること\n(.*?)\n\n/m, 1]
+    assert_equal "- ログインを手で試す", human
+    assert_includes body, "## AIが確かめられなかったこと\nなし"
+    folded = body[%r{<details>.*</details>}m]
+    assert_includes folded, "ビルドが通るか"
+    assert_includes folded, "ESM化の影響"
+  end
+
+  def test_no_folded_section_when_nothing_is_left_to_ci
+    refute_includes DependabotComment.render(DATA, run_url: "u"), "<details>"
+  end
 end
