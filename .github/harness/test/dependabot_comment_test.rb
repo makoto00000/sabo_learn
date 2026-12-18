@@ -6,7 +6,8 @@ class DependabotCommentTest < Minitest::Test
     "summary" => "railsを7.1.3から7.1.5に上げる", "risk" => "low",
     "breaking_changes" => ["非推奨の警告が増える"],
     "usages" => [{ "path" => "backend/Gemfile", "note" => "直接の依存" }],
-    "manual_checks" => ["ログインできるか"]
+    "manual_checks" => ["ログインできるか"],
+    "unverified" => ["v5のリリースノートが見つからなかった"]
   }.freeze
 
   def test_render_starts_with_marker
@@ -15,7 +16,7 @@ class DependabotCommentTest < Minitest::Test
 
   def test_render_includes_fixed_headings_and_values
     body = DependabotComment.render(DATA, run_url: "u")
-    ["## 概要", "## 危険度", "## 破壊的変更", "## 使っている箇所", "## 人が確かめること"].each { |h| assert_includes body, h }
+    ["## 概要", "## 危険度", "## 破壊的変更", "## 使っている箇所", "## 人が確かめること", "## AIが確かめられなかったこと"].each { |h| assert_includes body, h }
     assert_includes body, "low"
     assert_includes body, "`backend/Gemfile`"
   end
@@ -53,6 +54,16 @@ class DependabotCommentTest < Minitest::Test
   def test_update_key_ignores_text_other_than_the_version_lines
     other = PR.merge("body" => "Updates `faker` from 3.3.1 to 3.8.0\nnotes B\nBumps [jwt](https://x) from 2.8.1 to 3.4.0.")
     assert_equal DependabotComment.update_key(PR), DependabotComment.update_key(other)
+  end
+
+  # 2026-12-18: a changed prompt or schema must lead to a fresh investigation.
+  def test_update_key_changes_with_the_salt
+    refute_equal DependabotComment.update_key(PR, salt: "a"), DependabotComment.update_key(PR, salt: "b")
+  end
+
+  def test_render_without_unverified_still_works_for_old_data
+    data = DATA.reject { |k, _| k == "unverified" }
+    assert_includes DependabotComment.render(data, run_url: "u"), "## AIが確かめられなかったこと\nなし"
   end
 
   def test_update_key_changes_when_a_version_changes

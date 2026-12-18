@@ -53,13 +53,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > "$RUNNER_TEMP/comments.json"
-          key=$(ruby .github/harness/dependabot_comment.rb key < .pr-context/pr.json)
+          # A changed prompt or schema changes the key, so a new harness investigates again.
+          salt=$(cat .github/harness/dependabot_pr_comment.prompt.md .github/harness/dependabot_pr_comment.schema.json | sha256sum | cut -c1-16)
+          key=$(ruby .github/harness/dependabot_comment.rb key "$salt" < .pr-context/pr.json)
           old=$(ruby .github/harness/dependabot_comment.rb existing-key < "$RUNNER_TEMP/comments.json")
           echo "key=$key" >> "$GITHUB_OUTPUT"
           if [ -n "$old" ] && [ "$old" = "$key" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "The same updates were already investigated; skipping Claude."
           fi
+
+      # Claude has no network and cannot see CI, so the workflow gathers both for it.
+      - name: Collect release notes and the CI list
+        id: context
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ruby .github/harness/pr_context.rb release-notes .pr-context/release-notes < .pr-context/pr.json
+          ruby .github/harness/pr_context.rb ci .github/workflows develop < .pr-context/pr.json > .pr-context/ci.md
+          ls .pr-context/release-notes
 
       - name: Load prompt and schema
         id: cfg
