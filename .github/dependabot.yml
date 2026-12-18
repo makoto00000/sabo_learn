@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: bundler
+    directory: /backend
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    open-pull-requests-limit: 3
+    groups:
+      backend-minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /frontend/app
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    open-pull-requests-limit: 3
+    groups:
+      frontend-minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /socket-server
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    open-pull-requests-limit: 3
+    groups:
+      socket-minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    open-pull-requests-limit: 3
+    groups:
+      actions-minor-and-patch: { update-types: [minor, patch] }
