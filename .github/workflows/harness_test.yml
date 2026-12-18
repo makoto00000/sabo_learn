@@ -1,0 +1,27 @@
+name: Harness Test
+
+on:
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - ".github/harness/**"
+      - ".github/workflows/harness_test.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 3.2.2
+
+      - name: minitest
+        run: ruby -I.github/harness .github/harness/test/dependabot_comment_test.rb
