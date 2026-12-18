@@ -69,7 +69,7 @@ jobs:
           claude_args: >-
             --permission-mode default
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
-            --max-turns 15
+            --max-turns 30
             --json-schema '${{ steps.cfg.outputs.schema }}'
 
       - uses: ruby/setup-ruby@v1
