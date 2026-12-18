@@ -1,0 +1,50 @@
+# Guards the safety properties of the stage-1 workflow so a later edit cannot quietly undo them.
+require "minitest/autorun"
+require "yaml"
+require "json"
+
+class DependabotWorkflowTest < Minitest::Test
+  PATH = File.expand_path("../../workflows/dependabot_pr_comment.yml", __dir__)
+
+  def setup
+    @wf = YAML.safe_load(File.read(PATH), aliases: false)
+    @job = @wf.fetch("jobs").fetch("comment")
+    @claude = @job.fetch("steps").find { |s| s["id"] == "claude" }
+  end
+
+  def claude_args = @claude.fetch("with").fetch("claude_args")
+
+  def test_no_bare_read_or_grep_allow_rule
+    refute_match(/--allowedTools[^-]*\b(Read|Grep)\b/, claude_args)
+  end
+
+  def test_write_shell_and_network_tools_are_denied
+    denied = claude_args[/--disallowedTools\s+"([^"]+)"/, 1].to_s.split(",")
+    %w[Bash Edit Write NotebookEdit WebFetch WebSearch].each { |t| assert_includes denied, t }
+  end
+
+  def test_reads_outside_workspace_are_blocked
+    settings = JSON.parse(@claude.fetch("with").fetch("settings"))
+    assert_equal true, settings.dig("permissions", "blockReadsOutsideWorkingDirectories")
+    assert_includes settings.dig("permissions", "deny"), "Read(//proc/**)"
+  end
+
+  def test_gh_token_not_exposed_to_claude_step
+    refute (@job["env"] || {}).key?("GH_TOKEN")
+    refute (@claude["env"] || {}).key?("GH_TOKEN")
+  end
+
+  def test_checkout_does_not_persist_credentials
+    checkout = @job.fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout") }
+    assert_equal false, checkout.fetch("with", {})["persist-credentials"]
+  end
+
+  def test_claude_step_times_out_before_the_job
+    assert @claude["timeout-minutes"], "claude step needs its own timeout"
+    assert_operator @claude["timeout-minutes"], :<, @job.fetch("timeout-minutes")
+  end
+
+  def test_concurrency_group_is_per_actor
+    assert_includes @wf.fetch("concurrency").fetch("group"), "github.actor"
+  end
+end

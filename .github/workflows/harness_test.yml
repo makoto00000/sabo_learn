@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/harness/**"
       - ".github/workflows/harness_test.yml"
+      - ".github/workflows/dependabot_pr_comment.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,4 +25,6 @@ jobs:
           ruby-version: 3.2.2
 
       - name: minitest
-        run: ruby -I.github/harness .github/harness/test/dependabot_comment_test.rb
+        run: |
+          ruby -I.github/harness .github/harness/test/dependabot_comment_test.rb
+          ruby .github/harness/test/dependabot_workflow_test.rb
