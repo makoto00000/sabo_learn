@@ -47,4 +47,15 @@ class DependabotWorkflowTest < Minitest::Test
   def test_concurrency_group_is_per_actor
     assert_includes @wf.fetch("concurrency").fetch("group"), "github.actor"
   end
+
+  # 2026-12-18: grouped PRs (#131: 11 updates, #128: 8) ended after 16 turns with --max-turns 15.
+  def test_max_turns_leaves_room_for_grouped_prs
+    assert_operator claude_args[/--max-turns\s+(\d+)/, 1].to_i, :>=, 30
+  end
+
+  # 2026-12-18: comments listed up to 8 manual checks; keep them short enough to read.
+  def test_schema_caps_manual_checks_at_five
+    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
+    assert_equal 5, schema.dig("properties", "manual_checks", "maxItems")
+  end
 end
