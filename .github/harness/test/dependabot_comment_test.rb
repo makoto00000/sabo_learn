@@ -45,4 +45,36 @@ class DependabotCommentTest < Minitest::Test
     comments = [{ "id" => 2, "user" => { "login" => "someone" }, "body" => DependabotComment::MARKER }]
     assert_nil DependabotComment.find_comment_id(comments)
   end
+
+  # 2026-12-18: each merge makes Dependabot rebase the other PRs, and every rebase reran the investigation.
+  PR = { "title" => "bump jwt from 2.8.1 to 3.4.0",
+         "body" => "Bumps [jwt](https://x) from 2.8.1 to 3.4.0.\n<details>notes A</details>\nUpdates `faker` from 3.3.1 to 3.8.0" }.freeze
+
+  def test_update_key_ignores_text_other_than_the_version_lines
+    other = PR.merge("body" => "Updates `faker` from 3.3.1 to 3.8.0\nnotes B\nBumps [jwt](https://x) from 2.8.1 to 3.4.0.")
+    assert_equal DependabotComment.update_key(PR), DependabotComment.update_key(other)
+  end
+
+  def test_update_key_changes_when_a_version_changes
+    other = PR.merge("body" => PR["body"].sub("3.8.0", "3.9.0"))
+    refute_equal DependabotComment.update_key(PR), DependabotComment.update_key(other)
+  end
+
+  def test_render_embeds_the_key_on_success
+    body = DependabotComment.render(DATA, run_url: "u", key: "abc123")
+    assert body.start_with?(DependabotComment::MARKER)
+    assert_equal "abc123", DependabotComment.existing_key([bot_comment(body)])
+  end
+
+  def test_failure_comment_has_no_key_so_the_next_run_retries
+    body = DependabotComment.render(nil, run_url: "u", key: "abc123")
+    assert_nil DependabotComment.existing_key([bot_comment(body)])
+  end
+
+  def test_existing_key_ignores_other_authors
+    body = DependabotComment.render(DATA, run_url: "u", key: "abc123")
+    assert_nil DependabotComment.existing_key([{ "id" => 3, "user" => { "login" => "someone" }, "body" => body }])
+  end
+
+  def bot_comment(body) = { "id" => 9, "user" => { "login" => "github-actions[bot]" }, "body" => body }
 end
