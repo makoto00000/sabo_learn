@@ -13,7 +13,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: dependabot-pr-comment-${{ github.event.pull_request.number }}
+  # Per actor: a skipped run (human or App push) must not cancel a live Dependabot run.
+  group: dependabot-pr-comment-${{ github.event.pull_request.number }}-${{ github.actor }}
   cancel-in-progress: true
 
 jobs:
@@ -23,15 +24,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Collect PR context
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .pr-context
           gh pr view "$PR_NUMBER" --json title,body,files > .pr-context/pr.json
@@ -51,15 +55,20 @@ jobs:
       - name: Investigate with Claude
         id: claude
         continue-on-error: true
+        # Shorter than the job, so the failure comment can still be posted.
+        timeout-minutes: 7
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           allowed_bots: "dependabot[bot]"
           prompt: ${{ steps.cfg.outputs.prompt }}
+          # Reads inside the workspace need no allow rule in default mode.
+          # A bare Read/Grep allow rule would also pre-approve reads outside it.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
           claude_args: >-
             --permission-mode default
-            --allowedTools "Read,Grep,Glob"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
             --max-turns 15
             --json-schema '${{ steps.cfg.outputs.schema }}'
 
@@ -73,6 +82,8 @@ jobs:
         run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" > body.md
 
       - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > comments.json
           id=$(ruby .github/harness/dependabot_comment.rb find < comments.json)
