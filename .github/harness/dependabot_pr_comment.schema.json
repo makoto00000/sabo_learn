@@ -5,6 +5,7 @@
   "required": [
     "summary",
     "risk",
+    "ci_failures",
     "breaking_changes",
     "usages",
     "manual_checks",
@@ -22,6 +23,28 @@
         "medium",
         "high"
       ]
+    },
+    "ci_failures": {
+      "type": "array",
+      "description": "落ちたCIごとに1つ。落ちたCIがなければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ci",
+          "cause"
+        ],
+        "properties": {
+          "ci": {
+            "type": "string",
+            "description": ".pr-context/ci.md の見出しにあるCIの名前（括弧の前まで）"
+          },
+          "cause": {
+            "type": "string",
+            "description": "ログに出ているエラーと、どの更新が原因か"
+          }
+        }
+      }
     },
     "breaking_changes": {
       "type": "array",
@@ -63,7 +86,7 @@
           },
           "ci_can_tell": {
             "type": "boolean",
-            "description": ".pr-context/ci.md にあるCIの結果を見れば分かるなら true"
+            "description": "まだ終わっていないCIの結果が出れば分かるなら true"
           }
         }
       },
@@ -85,7 +108,7 @@
           },
           "ci_can_tell": {
             "type": "boolean",
-            "description": ".pr-context/ci.md にあるCIの結果を見れば分かるなら true"
+            "description": "まだ終わっていないCIの結果が出れば分かるなら true"
           }
         }
       },

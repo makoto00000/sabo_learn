@@ -29,6 +29,4 @@ jobs:
 
       - name: minitest
         run: |
-          ruby -I.github/harness .github/harness/test/dependabot_comment_test.rb
-          ruby -I.github/harness .github/harness/test/pr_context_test.rb
-          ruby .github/harness/test/dependabot_workflow_test.rb
+          for t in .github/harness/test/*_test.rb; do ruby "$t"; done
