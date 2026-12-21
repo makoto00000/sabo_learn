@@ -6,7 +6,8 @@ class DependabotCommentTest < Minitest::Test
     "summary" => "railsを7.1.3から7.1.5に上げる", "risk" => "low",
     "breaking_changes" => ["非推奨の警告が増える"],
     "usages" => [{ "path" => "backend/Gemfile", "note" => "直接の依存" }],
-    "manual_checks" => ["ログインできるか"],
+    "decisions" => [{ "question" => "Nodeを上げるか", "options" => ["22に上げる", "6系に留める"] }],
+    "screen_checks" => [{ "where" => "ログイン画面", "action" => "誤ったパスワードで送信する", "expected" => "エラーが出る" }],
     "unverified" => ["v5のリリースノートが見つからなかった"]
   }.freeze
 
@@ -16,7 +17,7 @@ class DependabotCommentTest < Minitest::Test
 
   def test_render_includes_fixed_headings_and_values
     body = DependabotComment.render(DATA, run_url: "u")
-    ["## 概要", "## 危険度", "## 破壊的変更", "## 使っている箇所", "## 人が確かめること", "## AIが確かめられなかったこと"].each { |h| assert_includes body, h }
+    ["## 概要", "## 危険度", "## 破壊的変更", "## 使っている箇所", "## 人が決めること", "## 画面で確かめること", "## AIが確かめられなかったこと"].each { |h| assert_includes body, h }
     assert_includes body, "low"
     assert_includes body, "`backend/Gemfile`"
   end
@@ -61,11 +62,6 @@ class DependabotCommentTest < Minitest::Test
     refute_equal DependabotComment.update_key(PR, salt: "a"), DependabotComment.update_key(PR, salt: "b")
   end
 
-  def test_render_without_unverified_still_works_for_old_data
-    data = DATA.reject { |k, _| k == "unverified" }
-    assert_includes DependabotComment.render(data, run_url: "u"), "## AIが確かめられなかったこと\nなし"
-  end
-
   def test_update_key_changes_when_a_version_changes
     other = PR.merge("body" => PR["body"].sub("3.8.0", "3.9.0"))
     refute_equal DependabotComment.update_key(PR), DependabotComment.update_key(other)
@@ -88,27 +84,6 @@ class DependabotCommentTest < Minitest::Test
   end
 
   def bot_comment(body) = { "id" => 9, "user" => { "login" => "github-actions[bot]" }, "body" => body }
-
-  # 2026-12-18: #127 put "CIが通れば確認できる" under unverified. Claude now marks each item
-  # with ci_can_tell, and the script moves those out of the human-facing lists.
-  def test_items_that_ci_can_tell_move_to_a_folded_section
-    data = DATA.merge(
-      "manual_checks" => [{ "text" => "ログインを手で試す", "ci_can_tell" => false },
-                          { "text" => "ビルドが通るか", "ci_can_tell" => true }],
-      "unverified" => [{ "text" => "ESM化の影響", "ci_can_tell" => true }]
-    )
-    body = DependabotComment.render(data, run_url: "u")
-    human = body[/## 人が確かめること\n(.*?)\n\n/m, 1]
-    assert_equal "- ログインを手で試す", human
-    assert_includes body, "## AIが確かめられなかったこと\nなし"
-    folded = body[%r{<details>.*</details>}m]
-    assert_includes folded, "ビルドが通るか"
-    assert_includes folded, "ESM化の影響"
-  end
-
-  def test_no_folded_section_when_nothing_is_left_to_ci
-    refute_includes DependabotComment.render(DATA, run_url: "u"), "<details>"
-  end
 
   # 2026-12-21: the script states how CI ended; Claude only explains why it failed.
   CI = [{ "name" => "Frontend Test", "conclusion" => "failure", "url" => "https://example/runs/1", "failed_jobs" => [] },
@@ -141,5 +116,30 @@ class DependabotCommentTest < Minitest::Test
 
   def test_no_ci_section_without_ci_data
     refute_includes DependabotComment.render(DATA, run_url: "u"), "## CIの結果"
+  end
+
+  # 2026-12-21: with one list for people, #129 mixed "run npm test in the container" into a decision,
+  # twice, though the prompt forbade it. Decisions and screen checks now have their own shapes.
+  def test_decisions_list_the_question_and_its_options
+    body = DependabotComment.render(DATA, run_url: "u")
+    assert_includes body, "## 人が決めること\n- Nodeを上げるか\n  - 22に上げる\n  - 6系に留める\n\n"
+  end
+
+  def test_screen_checks_say_where_what_and_the_expected_result
+    body = DependabotComment.render(DATA, run_url: "u")
+    assert_includes body, "## 画面で確かめること\n- ログイン画面: 誤ったパスワードで送信する → エラーが出る\n\n"
+  end
+
+  # 2026-12-21: on #131 missing release notes were folded away as "CI will tell".
+  def test_unverified_items_are_never_folded
+    body = DependabotComment.render(DATA, run_url: "u")
+    assert_includes body, "## AIが確かめられなかったこと\n- v5のリリースノートが見つからなかった\n"
+    refute_includes body, "<details>"
+  end
+
+  def test_ci_section_lists_the_steps_that_did_not_run
+    ci = [CI[0].merge("failed_jobs" => [{ "name" => "test", "failed" => ["Rubocop"], "skipped" => ["rspec"] }])]
+    assert_equal "- 失敗: [Frontend Test](https://example/runs/1)\n  - 落ちたステップ: Rubocop\n  - 実行されなかったステップ: rspec",
+                 ci_section(DependabotComment.render(DATA, run_url: "u", ci: ci))
   end
 end
