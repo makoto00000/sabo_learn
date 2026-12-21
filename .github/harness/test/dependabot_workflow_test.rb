@@ -217,4 +217,18 @@ class DependabotWorkflowTest < Minitest::Test
     assert_equal %w[evidence name used], item.fetch("required").sort
     assert_equal "boolean", item.dig("properties", "used", "type")
   end
+
+  # 2026-12-21: the workflow only reports whether a PR would qualify. It must not be able to merge.
+  def test_release_dates_are_collected_for_the_automerge_verdict
+    assert_includes @job.fetch("steps").find { |s| s["id"] == "context" }.fetch("run"), "automerge.rb"
+  end
+
+  def test_the_workflow_cannot_merge
+    refute_match(/gh pr merge|enablePullRequestAutoMerge|pulls\/[^ ]*\/merge"?( |$)/, @job.fetch("steps").map { |s| s["run"] }.compact.join("\n"))
+    assert_equal "read", @wf.fetch("permissions").fetch("contents")
+  end
+
+  def test_claude_is_not_told_about_the_automerge_verdict
+    refute_match(/自動マージ|automerge/, File.read(File.expand_path("../dependabot_pr_comment.prompt.md", __dir__)))
+  end
 end

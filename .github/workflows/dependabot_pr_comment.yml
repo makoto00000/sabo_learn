@@ -116,6 +116,8 @@ jobs:
           ruby .github/harness/pr_context.rb release-notes .pr-context/release-notes < .pr-context/pr.json
           ls .pr-context/release-notes
           ruby .github/harness/node_engines.rb develop "$REPO" .pr-context < .pr-context/pr.json
+          # Kept out of what Claude is told; the comment script uses it for the auto-merge verdict.
+          ruby .github/harness/automerge.rb .pr-context < .pr-context/pr.json
 
       # CI starts together with this workflow and takes about 100 seconds.
       - name: Wait for CI and collect its results
