@@ -118,8 +118,8 @@ class CiResultsTest < Minitest::Test
 
   # 2026-12-21: the runner's gh refuses to print logs (they contain color codes) without
   # --allow-escape-sequences, and older versions do not know that flag.
-  NEW_GH = %q(case "$*" in *--allow-escape-sequences*) printf 'log body' ;; *) exit 1 ;; esac)
-  OLD_GH = %q(case "$*" in *--allow-escape-sequences*) exit 1 ;; *) printf 'log body' ;; esac)
+  NEW_GH = %q{case "$*" in *--allow-escape-sequences*) printf 'log body' ;; *) exit 1 ;; esac}
+  OLD_GH = %q{case "$*" in *--allow-escape-sequences*) exit 1 ;; *) printf 'log body' ;; esac}
 
   def with_gh(script)
     old = ENV.fetch("PATH")
