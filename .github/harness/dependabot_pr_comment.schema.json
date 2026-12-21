@@ -8,7 +8,8 @@
     "ci_failures",
     "breaking_changes",
     "usages",
-    "manual_checks",
+    "decisions",
+    "screen_checks",
     "unverified"
   ],
   "properties": {
@@ -71,49 +72,69 @@
         }
       }
     },
-    "manual_checks": {
+    "decisions": {
       "type": "array",
+      "maxItems": 3,
+      "description": "人が方針を選ぶこと。選ぶことがなければ空",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "text",
-          "ci_can_tell"
+          "question",
+          "options"
         ],
         "properties": {
-          "text": {
-            "type": "string"
+          "question": {
+            "type": "string",
+            "description": "何を決めるか"
           },
-          "ci_can_tell": {
-            "type": "boolean",
-            "description": "まだ終わっていないCIの結果が出れば分かるなら true"
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "string"
+            },
+            "description": "選べる方針。作業や確認の手順は書かない"
           }
         }
-      },
+      }
+    },
+    "screen_checks": {
+      "type": "array",
       "maxItems": 5,
-      "description": "人が手元の環境でアプリを動かして確かめること、または人が決めること"
+      "description": "人がアプリの画面を操作して確かめること。なければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "where",
+          "action",
+          "expected"
+        ],
+        "properties": {
+          "where": {
+            "type": "string",
+            "description": "アプリの画面の名前（例: ログイン画面）"
+          },
+          "action": {
+            "type": "string",
+            "description": "その画面でする操作"
+          },
+          "expected": {
+            "type": "string",
+            "description": "更新の影響がなければ、どう見えるか"
+          }
+        }
+      }
     },
     "unverified": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "text",
-          "ci_can_tell"
-        ],
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "ci_can_tell": {
-            "type": "boolean",
-            "description": "まだ終わっていないCIの結果が出れば分かるなら true"
-          }
-        }
-      },
       "maxItems": 5,
-      "description": "AIが調べたが、手元の資料では確かめられなかったこと"
+      "description": "AIが調べたが、手元の資料では確かめられなかったこと",
+      "items": {
+        "type": "string"
+      }
     }
   }
 }
