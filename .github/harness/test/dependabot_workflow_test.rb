@@ -203,4 +203,11 @@ class DependabotWorkflowTest < Minitest::Test
     caps = %w[decisions screen_checks unverified].map { |k| schema.dig("properties", k, "maxItems") }
     assert_equal [3, 5, 5], caps
   end
+
+  # 2026-12-21: version ranges and the risk of a major update are computed, not left to Claude.
+  def test_node_ranges_are_judged_before_claude_and_reach_the_comment
+    ctx = @job.fetch("steps").find { |s| s["id"] == "context" }.fetch("run")
+    assert_includes ctx, "node_engines.rb"
+    assert_includes step_named("Render comment").fetch("run"), '"$KEY" .pr-context'
+  end
 end

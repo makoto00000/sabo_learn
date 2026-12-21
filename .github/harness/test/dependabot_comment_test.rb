@@ -142,4 +142,46 @@ class DependabotCommentTest < Minitest::Test
     assert_equal "- 失敗: [Frontend Test](https://example/runs/1)\n  - 落ちたステップ: Rubocop\n  - 実行されなかったステップ: rspec",
                  ci_section(DependabotComment.render(DATA, run_url: "u", ci: ci))
   end
+
+  # 2026-12-21: Claude rated #129 (6 -> 8) medium, though the rule says a major update is high.
+  def risk(body) = body[/## 危険度\n(.*?)\n\n/m, 1]
+
+  def test_a_major_update_is_always_high
+    majors = [{ name: "jest-dom", from: "6.4.5", to: "8.0.0" }]
+    assert_equal "high（majorの更新: jest-dom 6.4.5 → 8.0.0）", risk(DependabotComment.render(DATA, run_url: "u", majors: majors))
+  end
+
+  def test_other_updates_keep_claudes_risk
+    assert_equal "low", risk(DependabotComment.render(DATA, run_url: "u", majors: []))
+  end
+
+  NODE = [{ "dir" => "frontend/app", "node" => { "21.5.0" => ["frontend/Dockerfile"] },
+            "updates" => [{ "name" => "x", "version" => "8.0.0", "range" => ">=22", "ok" => false },
+                          { "name" => "y", "version" => "2.0.0", "range" => ">=20", "ok" => true }],
+            "indirect" => (1..7).map { |i| { "name" => "i#{i}", "version" => "1.0.0", "range" => ">=22" } } }].freeze
+
+  def node_section(body) = body[/## Nodeの版\n(.*?)\n\n/m, 1]
+
+  def test_node_section_lists_only_what_is_out_of_range
+    out = node_section(DependabotComment.render(DATA, run_url: "u", node: NODE))
+    assert_includes out, "リポジトリの版は21.5.0（`frontend/Dockerfile`）"
+    assert_includes out, "- 範囲の外: `x` 8.0.0（`>=22`）"
+    refute_includes out, "`y`"
+    assert_includes out, "`i5` 1.0.0（`>=22`）、ほか2件"
+    refute_includes out, "`i6`"
+  end
+
+  def test_node_section_when_everything_is_in_range
+    node = [NODE[0].merge("updates" => [NODE[0]["updates"][1]], "indirect" => [])]
+    assert_includes node_section(DependabotComment.render(DATA, run_url: "u", node: node)), "すべて範囲の中"
+  end
+
+  def test_node_section_when_it_could_not_be_judged
+    node = [{ "dir" => "frontend/app", "node" => {}, "unknown" => true, "updates" => [], "indirect" => [] }]
+    assert_includes node_section(DependabotComment.render(DATA, run_url: "u", node: node)), "判定できなかった"
+  end
+
+  def test_no_node_section_for_prs_without_npm_updates
+    refute_includes DependabotComment.render(DATA, run_url: "u", node: []), "## Nodeの版"
+  end
 end

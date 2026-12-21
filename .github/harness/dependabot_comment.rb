@@ -3,6 +3,8 @@
 require "json"
 require "digest"
 require_relative "ci_results"
+require_relative "node_engines"
+require_relative "pr_context"
 
 module DependabotComment
   MARKER = "<!-- sabo-harness:dependabot-pr-comment -->".freeze
@@ -15,8 +17,9 @@ module DependabotComment
 
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
-  # ci: results from ci_results.rb; the script, not Claude, states how CI ended.
-  def render(data, run_url:, key: nil, ci: nil)
+  # ci, node: results from ci_results.rb and node_engines.rb; majors: from PrContext.majors.
+  # The script, not Claude, states these facts.
+  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [])
     return failure(run_url) if data.nil?
 
     <<~MD
@@ -26,9 +29,9 @@ module DependabotComment
       #{data.fetch("summary")}
 
       ## 危険度
-      #{data.fetch("risk")}
+      #{risk(data.fetch("risk"), majors)}
 
-      #{ci_section(ci, data.fetch("ci_failures", []))}## 破壊的変更
+      #{ci_section(ci, data.fetch("ci_failures", []))}#{node_section(node)}## 破壊的変更
       #{bullets(data.fetch("breaking_changes"))}
 
       ## 使っている箇所
@@ -68,6 +71,35 @@ module DependabotComment
     id = find_comment_id(comments)
     body = id && comments.find { |c| c["id"] == id }.fetch("body", "")
     body && body[KEY_LINE, 1]
+  end
+
+  def risk(from_claude, majors)
+    return from_claude if majors.empty?
+
+    "high（majorの更新: #{majors.map { |u| "#{u[:name]} #{u[:from]} → #{u[:to]}" }.join("、")}）"
+  end
+
+  INDIRECT_LIMIT = 5
+
+  def node_section(results)
+    return "" if results.nil? || results.empty?
+
+    "## Nodeの版\n#{results.map { |r| node_lines(r) }.join("\n")}\n\n"
+  end
+
+  def node_lines(result)
+    return "`#{result["dir"]}`: 判定できなかった" if result["unknown"]
+
+    outside = result["updates"].reject { |u| u["ok"] }
+    indirect = result["indirect"]
+    lines = ["`#{result["dir"]}`: リポジトリの版は#{NodeEngines.repo_versions(result)}"]
+    lines += outside.map { |u| "- 範囲の外: #{NodeEngines.package(u)}" }
+    unless indirect.empty?
+      more = indirect.size - INDIRECT_LIMIT
+      lines << "- この更新で入る間接の依存のうち、範囲の外: #{indirect.first(INDIRECT_LIMIT).map { |u| NodeEngines.package(u) }.join("、")}#{"、ほか#{more}件" if more.positive?}"
+    end
+    lines << "- 更新するパッケージと、この更新で入る間接の依存は、すべて範囲の中" if outside.empty? && indirect.empty?
+    lines.join("\n")
   end
 
   def ci_section(ci, causes)
@@ -114,8 +146,12 @@ if $PROGRAM_NAME == __FILE__
     rescue JSON::ParserError
       nil
     end
-    ci = JSON.parse(File.read(ARGV[3])) if ARGV[3] && File.exist?(ARGV[3])
-    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci)
+    ci, node, pr = %w[ci-results.json node.json pr.json].map do |f|
+      path = File.join(ARGV[3].to_s, f)
+      JSON.parse(File.read(path)) if ARGV[3] && File.exist?(path)
+    end
+    majors = pr ? PrContext.majors(PrContext.parse_updates(pr["body"])) : []
+    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node, majors: majors)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
@@ -125,6 +161,6 @@ if $PROGRAM_NAME == __FILE__
     id = DependabotComment.find_comment_id(JSON.parse($stdin.read))
     puts id if id
   else
-    abort "usage: dependabot_comment.rb render RUN_URL [KEY [CI_RESULTS_JSON]] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
+    abort "usage: dependabot_comment.rb render RUN_URL [KEY [PR_CONTEXT_DIR]] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
   end
 end

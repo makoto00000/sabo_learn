@@ -97,4 +97,10 @@ class PrContextTest < Minitest::Test
   def test_no_truncation_notice_when_complete
     assert_nil PrContext.truncation_notice(GROUP, PrContext.parse_updates(GROUP))
   end
+
+  def test_majors_are_updates_whose_first_number_changes
+    updates = [["a", "6.4.5", "8.0.0"], ["b", "1.0.0", "1.9.0"], ["c", "v4", "v7"], ["d", "0.5.6", "0.6.0"], ["e", "abc", "def"]]
+    updates = updates.map { |n, f, t| { name: n, from: f, to: t } }
+    assert_equal %w[a c], PrContext.majors(updates).map { |u| u[:name] }
+  end
 end
