@@ -109,4 +109,37 @@ class DependabotCommentTest < Minitest::Test
   def test_no_folded_section_when_nothing_is_left_to_ci
     refute_includes DependabotComment.render(DATA, run_url: "u"), "<details>"
   end
+
+  # 2026-12-21: the script states how CI ended; Claude only explains why it failed.
+  CI = [{ "name" => "Frontend Test", "conclusion" => "failure", "url" => "https://example/runs/1", "failed_jobs" => [] },
+        { "name" => "Backend Test", "conclusion" => "success", "url" => "https://example/runs/2", "failed_jobs" => [] }].freeze
+
+  def ci_section(body) = body[/## CIの結果\n(.*?)\n\n/m, 1]
+
+  def test_ci_section_states_the_results_and_claudes_cause_of_the_failure
+    data = DATA.merge("ci_failures" => [{ "ci" => "Frontend Test", "cause" => "withSentryConfigがなくなった" }])
+    assert_equal "- 失敗: [Frontend Test](https://example/runs/1)\n  - 原因（AIの読み取り）: withSentryConfigがなくなった\n" \
+                 "- 成功: [Backend Test](https://example/runs/2)",
+                 ci_section(DependabotComment.render(data, run_url: "u", ci: CI))
+  end
+
+  # Claude must not be able to turn a passing CI into a failure.
+  def test_ci_section_drops_causes_for_ci_that_did_not_fail
+    data = DATA.merge("ci_failures" => [{ "ci" => "Backend Test", "cause" => "落ちたはず" }])
+    refute_includes DependabotComment.render(data, run_url: "u", ci: CI), "落ちたはず"
+  end
+
+  def test_ci_section_shows_unfinished_and_missing_runs
+    ci = [{ "name" => "A", "conclusion" => "unfinished", "url" => "https://example/a" }, { "name" => "B", "conclusion" => "missing", "url" => nil }]
+    assert_equal "- まだ終わっていない: [A](https://example/a)\n- 実行が見つからない: B",
+                 ci_section(DependabotComment.render(DATA, run_url: "u", ci: ci))
+  end
+
+  def test_ci_section_when_no_ci_runs
+    assert_equal "このPRで走るCIはない", ci_section(DependabotComment.render(DATA, run_url: "u", ci: []))
+  end
+
+  def test_no_ci_section_without_ci_data
+    refute_includes DependabotComment.render(DATA, run_url: "u"), "## CIの結果"
+  end
 end

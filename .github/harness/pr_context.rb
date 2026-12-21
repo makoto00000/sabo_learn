@@ -1,7 +1,6 @@
-# Gathers what Claude cannot fetch itself (it has no network and cannot see CI):
-# GitHub release notes between the old and new versions, and the CI workflows this PR triggers.
+# Gathers what Claude cannot fetch itself (it has no network): GitHub release notes between
+# the old and new versions. Also finds the CI workflows this PR triggers, for ci_results.rb.
 require "json"
-require "yaml"
 require "open3"
 require "fileutils"
 
@@ -88,14 +87,6 @@ module PrContext
     end
   end
 
-  def render_ci(runs)
-    return "このPRで走るCIはない。\n" if runs.empty?
-
-    runs.map do |r|
-      "## #{r[:name]}（.github/workflows/#{r[:file]}）\n\n" + r[:commands].map { |c| "- `#{c.gsub("\n", "; ")}`" }.join("\n") + "\n"
-    end.join("\n")
-  end
-
   def fetch_releases(repo)
     out, status = Open3.capture2("gh", "api", "--paginate", "repos/#{repo}/releases?per_page=100", "--jq", ".[]")
     return [] unless status.success?
@@ -122,13 +113,7 @@ if $PROGRAM_NAME == __FILE__
       text = u[:repo] ? PrContext.render_notes(u, releases) : "# #{u[:name]}\n\nPRの本文にGitHubのリポジトリがなかった。\n"
       File.write(File.join(dir, "#{u[:name].gsub(/[^\w.-]/, "_")}.md"), text)
     end
-  when "ci"
-    workflows = Dir[File.join(ARGV.fetch(1), "*.y{a,}ml")].to_h do |f|
-      [File.basename(f), YAML.safe_load(File.read(f), aliases: true)]
-    end
-    files = pr.fetch("files", []).map { |f| f["path"] }
-    print PrContext.render_ci(PrContext.ci_runs(workflows, files, base: ARGV.fetch(2, "develop")))
   else
-    abort "usage: pr_context.rb release-notes DIR < pr.json | ci WORKFLOWS_DIR [BASE] < pr.json"
+    abort "usage: pr_context.rb release-notes DIR < pr.json"
   end
 end
