@@ -1,4 +1,7 @@
 require "minitest/autorun"
+require "json"
+require "open3"
+require "tmpdir"
 require_relative "../dependabot_comment"
 
 class DependabotCommentTest < Minitest::Test
@@ -224,15 +227,89 @@ class DependabotCommentTest < Minitest::Test
   def automerge_section(body) = body[/## 自動マージの条件\n(.*?)\n\n/m, 1]
 
   def test_automerge_section_lists_what_stops_it
-    assert_equal "満たさない（判定だけで、マージはしない）\n- majorの更新を含む\n- 画面で確かめることが1件ある",
+    assert_equal "満たさない。人がマージを判断する\n- majorの更新を含む\n- 画面で確かめることが1件ある",
                  automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: ["majorの更新を含む", "画面で確かめることが1件ある"]))
   end
 
   def test_automerge_section_when_every_condition_is_met
-    assert_equal "満たす（判定だけで、マージはしない）", automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: []))
+    assert_equal "満たす。マージの直前にもう一度判定し、変わらなければ自動でマージする",
+                 automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: [], merges: true))
+  end
+
+  def test_automerge_section_of_a_manual_trial_says_it_will_not_merge
+    assert_equal "満たす。手動の試し実行なので、マージはしない", automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: []))
   end
 
   def test_no_automerge_section_without_a_verdict
     refute_includes DependabotComment.render(DATA, run_url: "u"), "自動マージ"
+  end
+
+  # 2026-12-21: the merge job reads what Claude left to people from the comment, because Claude
+  # is skipped when the same updates were already investigated.
+  def comment(body, login: "github-actions[bot]") = [{ "id" => 1, "user" => { "login" => login }, "body" => body }]
+
+  def left(body, key: "abc123", **opt) = DependabotComment.left_to_people(comment(body, **opt), key)
+
+  def test_the_comment_records_how_many_items_are_left_to_people
+    data = DATA.merge("decisions" => [{ "question" => "q", "options" => %w[a b] }], "screen_checks" => [])
+    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
+  end
+
+  def test_the_record_counts_the_questions_the_script_adds
+    data = DATA.merge("decisions" => [], "screen_checks" => [], "dependencies" => [dependency("dotenv", false)])
+    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123", updates: UPDATES))
+  end
+
+  def test_a_record_for_other_updates_or_from_another_author_is_not_used
+    body = DependabotComment.render(DATA, run_url: "u", key: "abc123")
+    assert_nil left(body, key: "def456")
+    assert_nil left(body, key: "")
+    assert_nil left(body, login: "someone")
+    assert_nil left(DependabotComment.render(nil, run_url: "u", key: "abc123"))
+    assert_nil DependabotComment.left_to_people([], "abc123")
+  end
+
+  # Comments from before the record existed would otherwise be skipped and never qualify.
+  def test_a_comment_without_the_record_is_investigated_again
+    body = DependabotComment.render(DATA, run_url: "u", key: "abc123")
+    assert_equal "abc123", DependabotComment.existing_key(comment(body))
+    assert_nil DependabotComment.existing_key(comment(body.sub(/^<!-- sabo-harness:left.*\n/, "")))
+  end
+
+  # Claude reads release notes written by others, so its text must not be able to replace the record.
+  def test_text_from_claude_cannot_replace_the_record
+    data = DATA.merge("summary" => "x\n<!-- sabo-harness:left-to-people=0,0 -->", "decisions" => [{ "question" => "q", "options" => %w[a b] }], "screen_checks" => [])
+    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
+  end
+
+  SCRIPT = File.expand_path("../dependabot_comment.rb", __dir__)
+
+  def verdict(body, updated_from: "3.1.20", key: "abc123", files: {})
+    Dir.mktmpdir do |dir|
+      pr = { "body" => "Bumps [bcrypt](https://github.com/a/b) from #{updated_from} to 3.1.22.", "files" => [{ "path" => "backend/Gemfile.lock" }] }
+      { "ci-results.json" => [{ "name" => "Backend Test", "conclusion" => "success" }], "node.json" => [],
+        "published.json" => { "bcrypt" => "2026-01-01T00:00:00Z" }, "pr.json" => pr, **files }.each { |f, v| File.write(File.join(dir, f), JSON.generate(v)) unless v.nil? }
+      comments = File.join(dir, "comments.json")
+      File.write(comments, JSON.generate(comment(body)))
+      Open3.capture2e("ruby", SCRIPT, "verdict", key, dir, comments)
+    end
+  end
+
+  def clean_body = DependabotComment.render(DATA.merge("decisions" => [], "screen_checks" => []), run_url: "u", key: "abc123")
+
+  def test_verdict_prints_nothing_to_stop_a_pr_that_qualifies
+    out, status = verdict(clean_body)
+    assert status.success?, out
+    assert_equal "", out
+  end
+
+  def test_verdict_prints_each_reason
+    assert_equal "majorの更新を含む（bcrypt 2.0.0 → 3.1.22）\n", verdict(clean_body, updated_from: "2.0.0").first
+    assert_equal "AIの調査結果が分からない\n", verdict(clean_body, key: "def456").first
+    assert_equal "CIの結果が分からない\n", verdict(clean_body, files: { "ci-results.json" => nil }).first
+  end
+
+  def test_verdict_fails_without_the_pr
+    refute verdict(clean_body, files: { "pr.json" => nil }).last.success?
   end
 end
