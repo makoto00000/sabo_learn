@@ -2,6 +2,7 @@
 # and finds the existing one so the workflow updates it instead of adding more.
 require "json"
 require "digest"
+require_relative "ci_results"
 
 module DependabotComment
   MARKER = "<!-- sabo-harness:dependabot-pr-comment -->".freeze
@@ -14,7 +15,8 @@ module DependabotComment
 
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
-  def render(data, run_url:, key: nil)
+  # ci: results from ci_results.rb; the script, not Claude, states how CI ended.
+  def render(data, run_url:, key: nil, ci: nil)
     return failure(run_url) if data.nil?
 
     human, human_ci = split_by_ci(data.fetch("manual_checks"))
@@ -29,7 +31,7 @@ module DependabotComment
       ## 危険度
       #{data.fetch("risk")}
 
-      ## 破壊的変更
+      #{ci_section(ci, data.fetch("ci_failures", []))}## 破壊的変更
       #{bullets(data.fetch("breaking_changes"))}
 
       ## 使っている箇所
@@ -75,6 +77,19 @@ module DependabotComment
     [rest, ci].map { |list| list.map { |i| i.is_a?(Hash) ? i.fetch("text") : i } }
   end
 
+  def ci_section(ci, causes)
+    return "" if ci.nil?
+    return "## CIの結果\nこのPRで走るCIはない\n\n" if ci.empty?
+
+    lines = ci.map do |r|
+      line = "- #{CiResults.label(r["conclusion"])}: #{r["url"] ? "[#{r["name"]}](#{r["url"]})" : r["name"]}"
+      next line unless r["conclusion"] == "failure"
+
+      [line, *causes.select { |c| c["ci"] == r["name"] }.map { |c| "  - 原因（AIの読み取り）: #{c["cause"]}" }].join("\n")
+    end
+    "## CIの結果\n#{lines.join("\n")}\n\n"
+  end
+
   def folded_ci(texts)
     return "" if texts.empty?
 
@@ -105,7 +120,8 @@ if $PROGRAM_NAME == __FILE__
     rescue JSON::ParserError
       nil
     end
-    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2])
+    ci = JSON.parse(File.read(ARGV[3])) if ARGV[3] && File.exist?(ARGV[3])
+    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
@@ -115,6 +131,6 @@ if $PROGRAM_NAME == __FILE__
     id = DependabotComment.find_comment_id(JSON.parse($stdin.read))
     puts id if id
   else
-    abort "usage: dependabot_comment.rb render RUN_URL [KEY] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
+    abort "usage: dependabot_comment.rb render RUN_URL [KEY [CI_RESULTS_JSON]] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
   end
 end

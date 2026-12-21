@@ -181,4 +181,28 @@ class DependabotWorkflowTest < Minitest::Test
     assert_includes @job.fetch("env").fetch("PR_NUMBER"), expr
     assert_includes @wf.fetch("concurrency").fetch("group"), expr
   end
+
+  # 2026-12-21: Claude gets the CI results, so the job waits for CI before calling it.
+  def test_ci_step_runs_before_claude_and_only_when_needed
+    ci = step_index { |s| s["id"] == "ci" }
+    assert ci, "needs a step with id: ci"
+    assert_operator ci, :<, step_index { |s| s["id"] == "claude" }
+    assert_includes @job.fetch("steps")[ci].fetch("if", ""), "steps.check.outputs.skip"
+  end
+
+  def test_job_outlasts_waiting_for_ci_plus_claude
+    ci = @job.fetch("steps").find { |s| s["id"] == "ci" }
+    assert_operator ci.fetch("env").fetch("CI_WAIT_SECONDS").to_i, :<, ci.fetch("timeout-minutes") * 60
+    assert_operator ci.fetch("timeout-minutes") + @claude.fetch("timeout-minutes"), :<, @job.fetch("timeout-minutes")
+  end
+
+  def test_token_can_read_actions_but_write_only_to_the_pr
+    assert_equal({ "contents" => "read", "actions" => "read", "pull-requests" => "write" }, @wf.fetch("permissions"))
+  end
+
+  def test_schema_asks_for_the_cause_of_each_ci_failure
+    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
+    assert_includes schema.fetch("required"), "ci_failures"
+    assert_equal %w[cause ci], schema.dig("properties", "ci_failures", "items", "required").sort
+  end
 end
