@@ -46,20 +46,6 @@ class PrContextTest < Minitest::Test
     assert_equal ["v5.0.0"], PrContext.select_releases(releases, from: "4", to: "7").map { |r| r["tag_name"] }
   end
 
-  def test_render_notes_puts_major_releases_first_when_over_the_limit
-    releases = [rel("v5.1.0", "x" * 50), rel("v5.0.0", "y" * 50), rel("v6.0.0", "z" * 50)]
-    out = PrContext.render_notes({ name: "n", from: "4", to: "6", repo: "o/r" }, releases, limit: 130)
-    assert_includes out, "v5.0.0"
-    assert_includes out, "v6.0.0"
-    refute_includes out, "## v5.1.0"
-    assert_includes out, "3件のうち2件"
-  end
-
-  def test_render_notes_says_when_nothing_was_found
-    out = PrContext.render_notes({ name: "n", from: "1", to: "2", repo: "o/r" }, [])
-    assert_includes out, "見つからなかった"
-  end
-
   WORKFLOWS = {
     "backend_test.yml" => { "name" => "Backend Test",
                             "on" => { "pull_request" => { "branches" => ["develop"], "paths" => ["backend/**"] } },
@@ -102,5 +88,62 @@ class PrContextTest < Minitest::Test
     updates = [["a", "6.4.5", "8.0.0"], ["b", "1.0.0", "1.9.0"], ["c", "v4", "v7"], ["d", "0.5.6", "0.6.0"], ["e", "abc", "def"]]
     updates = updates.map { |n, f, t| { name: n, from: f, to: t } }
     assert_equal %w[a c], PrContext.majors(updates).map { |u| u[:name] }
+  end
+
+  # 2026-12-21: notes were cut at 4,000 characters each, so Claude could not read Sentry's majors (#130).
+  # Every release is now a whole file, and an index says which ones to read first.
+  UPDATE = { name: "@sentry/nextjs", from: "7.1.0", to: "9.1.0", repo: "getsentry/sentry-javascript" }.freeze
+
+  def test_note_files_keep_each_release_whole
+    files = PrContext.note_files(UPDATE, [rel("8.0.0", "x" * 50_000)], {}, {})
+    assert_equal 50_000, files.fetch("releases/8.0.0.md").count("x")
+  end
+
+  def test_index_puts_majors_first_then_releases_that_mention_breaking_changes
+    releases = [rel("7.2.0", "small fix"), rel("8.0.0"), rel("8.1.0", "### Breaking Changes\n- gone"), rel("9.0.0")]
+    index = PrContext.note_files(UPDATE, releases, {}, {}).fetch("INDEX.md")
+    order = index.scan(%r{releases/([\d.]+)\.md}).flatten
+    assert_equal %w[8.0.0 9.0.0 8.1.0 7.2.0], order
+    assert_match(%r{releases/8\.0\.0\.md.*major}, index)
+    assert_match(%r{releases/8\.1\.0\.md.*破壊的変更の記載あり}, index)
+    refute_match(%r{releases/7\.2\.0\.md.*(major|破壊的変更)}, index)
+  end
+
+  def test_index_lists_changelogs_and_guides_and_says_what_is_missing
+    files = PrContext.note_files(UPDATE, [], { "CHANGELOG.md" => "## 8.0.0\nnew\n## 7.1.0\nold\n" }, { "docs/migration/v7-to-v8.md" => "guide" })
+    assert_equal "## 8.0.0\nnew\n", files.fetch("changelog/CHANGELOG.md")
+    assert_equal "guide", files.fetch("guides/docs_migration_v7-to-v8.md")
+    index = files.fetch("INDEX.md")
+    assert_includes index, "GitHubのリリース: この範囲のものは見つからなかった"
+    assert_includes index, "changelog/CHANGELOG.md"
+    assert_includes index, "guides/docs_migration_v7-to-v8.md"
+    assert_includes PrContext.note_files(UPDATE, [], {}, {}).fetch("INDEX.md"), "移行ガイド: 見つからなかった"
+  end
+
+  def test_note_files_never_leave_their_directory
+    files = PrContext.note_files(UPDATE, [rel("../../8.0.0")], {}, { "../x.md" => "g" })
+    files.each_key { |f| refute_includes f, ".." }
+  end
+
+  def test_changelog_range_reads_markdown_headings
+    text = "# Changelog\n## [Unreleased]\nu\n## [3.0.0](http://x) (2025-01-01)\nthree\n### Added\n- a\n## v2.0.2 / 2024\ntwo\n"
+    assert_equal "## [3.0.0](http://x) (2025-01-01)\nthree\n### Added\n- a\n", PrContext.changelog_range(text, from: "2.0.2", to: "3.0.0")
+  end
+
+  def test_changelog_range_reads_plain_version_lines
+    text = "3.1.22 Mar 18 2026\n  - fix\n\n3.1.21 Dec 31 2025\n  - constant time\n\n3.1.20 Nov 17 2023\n  - old\n"
+    assert_equal text.split("3.1.20").first, PrContext.changelog_range(text, from: "3.1.20", to: "3.1.22")
+  end
+
+  def test_changelog_range_is_nil_when_no_version_is_in_the_range
+    assert_nil PrContext.changelog_range("## 1.0.0\nx\n", from: "2.0.0", to: "3.0.0")
+    assert_nil PrContext.changelog_range("no versions here", from: "2.0.0", to: "3.0.0")
+  end
+
+  def test_pick_docs_separates_changelogs_from_migration_guides
+    paths = %w[CHANGELOG.md Changelog.md NEWS.md UPGRADING.md MIGRATION.md README.md release-please-config.json CHANGELOG docs/migration/v8-to-v9.md docs/upgrade.md docs/logo.png]
+    changelogs, guides = PrContext.pick_docs(paths)
+    assert_equal %w[CHANGELOG.md Changelog.md NEWS.md CHANGELOG], changelogs
+    assert_equal %w[UPGRADING.md MIGRATION.md docs/migration/v8-to-v9.md docs/upgrade.md], guides
   end
 end
