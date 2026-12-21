@@ -1,6 +1,7 @@
 # 2026-12-21: on #129 Claude asked a person to run `npm test`, which CI had already passed.
 # Claude only knew which CI runs, not how it ended. The workflow now waits for CI and passes the results.
 require "minitest/autorun"
+require "tmpdir"
 require_relative "../ci_results"
 
 class CiResultsTest < Minitest::Test
@@ -113,5 +114,28 @@ class CiResultsTest < Minitest::Test
     latest = { "frontend_test.yml" => nil }
     assert_includes CiResults.render(CI, CiResults.results(CI, latest, {})), "結果: 実行が見つからない"
     assert_includes CiResults.render([], []), "走るCIはない"
+  end
+
+  # 2026-12-21: the runner's gh refuses to print logs (they contain color codes) without
+  # --allow-escape-sequences, and older versions do not know that flag.
+  NEW_GH = %q(case "$*" in *--allow-escape-sequences*) printf 'log body' ;; *) exit 1 ;; esac)
+  OLD_GH = %q(case "$*" in *--allow-escape-sequences*) exit 1 ;; *) printf 'log body' ;; esac)
+
+  def with_gh(script)
+    old = ENV.fetch("PATH")
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "gh"), "#!/bin/sh\n#{script}\n")
+      File.chmod(0o755, File.join(dir, "gh"))
+      ENV["PATH"] = "#{dir}:#{old}"
+      yield
+    end
+  ensure
+    ENV["PATH"] = old
+  end
+
+  def test_fetch_log_works_with_new_and_old_gh
+    with_gh(NEW_GH) { assert_equal "log body", CiResults.fetch_log("o/r", 7) }
+    with_gh(OLD_GH) { assert_equal "log body", CiResults.fetch_log("o/r", 7) }
+    with_gh("exit 1") { assert_nil CiResults.fetch_log("o/r", 7) }
   end
 end

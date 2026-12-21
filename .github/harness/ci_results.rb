@@ -88,6 +88,12 @@ module CiResults
     status.success? ? out : nil
   end
 
+  # Logs contain color codes; newer gh prints them only with the flag, older gh rejects it.
+  def fetch_log(repo, job_id)
+    path = "repos/#{repo}/actions/jobs/#{job_id}/logs"
+    gh("--allow-escape-sequences", path) || gh(path)
+  end
+
   def gh_json(path, key) = JSON.parse(gh(path) || "{}").fetch(key, [])
 end
 
@@ -112,7 +118,7 @@ if $PROGRAM_NAME == __FILE__
   logs = File.join(out, "ci-logs")
   FileUtils.mkdir_p(logs)
   results.flat_map { |r| r["failed_jobs"] }.each do |j|
-    log = CiResults.gh("repos/#{repo}/actions/jobs/#{j["id"]}/logs")
+    log = CiResults.fetch_log(repo, j["id"])
     text = log ? CiResults.failed_step_log(log.dup.force_encoding("UTF-8").scrub) : "ログを取れなかった。\n"
     File.write(File.join(logs, "#{j["id"]}.log"), text)
   end
