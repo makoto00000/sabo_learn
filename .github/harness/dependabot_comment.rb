@@ -2,6 +2,7 @@
 # and finds the existing one so the workflow updates it instead of adding more.
 require "json"
 require "digest"
+require_relative "automerge"
 require_relative "ci_results"
 require_relative "node_engines"
 require_relative "pr_context"
@@ -18,8 +19,8 @@ module DependabotComment
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
   # ci, node: results from ci_results.rb and node_engines.rb; majors and updates: from PrContext.
-  # The script, not Claude, states these facts.
-  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [])
+  # automerge: reasons from automerge.rb. The script, not Claude, states these facts.
+  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [], automerge: nil)
     return failure(run_url) if data.nil?
 
     <<~MD
@@ -31,7 +32,7 @@ module DependabotComment
       ## 危険度
       #{risk(data.fetch("risk"), majors)}
 
-      #{ci_section(ci, data.fetch("ci_failures", []))}#{node_section(node)}## 破壊的変更
+      #{automerge_section(automerge)}#{ci_section(ci, data.fetch("ci_failures", []))}#{node_section(node)}## 破壊的変更
       #{bullets(data.fetch("breaking_changes"))}
 
       ## 使っている箇所
@@ -92,6 +93,13 @@ module DependabotComment
     return from_claude if majors.empty?
 
     "high（majorの更新: #{majors.map { |u| "#{u[:name]} #{u[:from]} → #{u[:to]}" }.join("、")}）"
+  end
+
+  def automerge_section(reasons)
+    return "" if reasons.nil?
+
+    verdict = "#{reasons.empty? ? "満たす" : "満たさない"}（判定だけで、マージはしない）"
+    "## 自動マージの条件\n#{[verdict, *reasons.map { |r| "- #{r}" }].join("\n")}\n\n"
   end
 
   INDIRECT_LIMIT = 5
@@ -161,13 +169,18 @@ if $PROGRAM_NAME == __FILE__
     rescue JSON::ParserError
       nil
     end
-    ci, node, pr = %w[ci-results.json node.json pr.json].map do |f|
+    ci, node, published, pr = %w[ci-results.json node.json published.json pr.json].map do |f|
       path = File.join(ARGV[3].to_s, f)
       JSON.parse(File.read(path)) if ARGV[3] && File.exist?(path)
     end
     updates = pr ? PrContext.parse_updates(pr["body"]) : []
+    automerge = if data && pr
+                  Automerge.reasons(updates: updates, truncated: !PrContext.truncation_notice(pr["body"], updates).nil?,
+                                    ci: ci, node: node, published: published,
+                                    decisions: DependabotComment.decisions(data, updates).size, screens: data.fetch("screen_checks").size)
+                end
     print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node,
-                                         majors: PrContext.majors(updates), updates: updates)
+                                         majors: PrContext.majors(updates), updates: updates, automerge: automerge)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
