@@ -84,7 +84,8 @@ class CiResultsTest < Minitest::Test
   end
 
   JOBS = { 1 => [{ "id" => 7, "name" => "test", "conclusion" => "failure",
-                   "steps" => [{ "name" => "Lint", "conclusion" => "failure" }, { "name" => "Unit test", "conclusion" => "skipped" }] }] }.freeze
+                   "steps" => [{ "name" => "Lint", "conclusion" => "failure" }, { "name" => "Unit test", "conclusion" => "skipped" },
+                                { "name" => "Post Run actions/setup-node@v4", "conclusion" => "skipped" }] }] }.freeze
 
   def test_results_hold_the_outcome_and_the_failed_and_skipped_steps
     latest = { "frontend_test.yml" => run_of(conclusion: "failure") }
