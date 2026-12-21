@@ -184,4 +184,40 @@ class DependabotCommentTest < Minitest::Test
   def test_no_node_section_for_prs_without_npm_updates
     refute_includes DependabotComment.render(DATA, run_url: "u", node: []), "## Nodeの版"
   end
+
+  # 2026-12-21: after the lists were split, #126 twice said dotenv is unused without asking whether to
+  # remove it. Claude answers used/unused per package, and the script asks the question.
+  UPDATES = [{ name: "dotenv", from: "16.4.5", to: "18.0.10" }].freeze
+
+  def decisions(data, updates: UPDATES)
+    DependabotComment.render(DATA.merge(data), run_url: "u", updates: updates)[/## 人が決めること\n(.*?)\n\n/m, 1]
+  end
+
+  def dependency(name, used) = { "name" => name, "used" => used, "evidence" => "package.jsonだけにある" }
+
+  REMOVE = "- 使っていない `dotenv` を削除するか（根拠: package.jsonだけにある）\n  - 削除する\n  - 残して更新する".freeze
+
+  def test_an_unused_package_becomes_a_decision
+    assert_equal REMOVE, decisions({ "decisions" => [], "dependencies" => [dependency("dotenv", false)] })
+  end
+
+  def test_a_used_package_does_not
+    assert_equal "なし", decisions({ "decisions" => [], "dependencies" => [dependency("dotenv", true)] })
+  end
+
+  def test_packages_this_pr_does_not_update_are_ignored
+    assert_equal "なし", decisions({ "decisions" => [], "dependencies" => [dependency("express", false)] })
+  end
+
+  def test_the_same_question_from_claude_is_not_listed_twice
+    mine = { "question" => "使っていないdotenvを依存から外すか", "options" => ["削除する", "残す"] }
+    other = { "question" => "Nodeを上げるか", "options" => ["上げる", "上げない"] }
+    out = decisions({ "decisions" => [mine, other], "dependencies" => [dependency("dotenv", false)] })
+    assert_equal "#{REMOVE}\n- Nodeを上げるか\n  - 上げる\n  - 上げない", out
+  end
+
+  def test_claudes_other_decisions_about_an_unused_package_stay
+    other = { "question" => "dotenv 18のログ出力をどうするか", "options" => ["quietにする", "そのまま"] }
+    assert_includes decisions({ "decisions" => [other], "dependencies" => [dependency("dotenv", false)] }), "dotenv 18のログ出力"
+  end
 end

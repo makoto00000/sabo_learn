@@ -17,9 +17,9 @@ module DependabotComment
 
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
-  # ci, node: results from ci_results.rb and node_engines.rb; majors: from PrContext.majors.
+  # ci, node: results from ci_results.rb and node_engines.rb; majors and updates: from PrContext.
   # The script, not Claude, states these facts.
-  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [])
+  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [])
     return failure(run_url) if data.nil?
 
     <<~MD
@@ -38,7 +38,7 @@ module DependabotComment
       #{bullets(data.fetch("usages").map { |u| "`#{u.fetch("path")}`: #{u.fetch("note")}" })}
 
       ## 人が決めること
-      #{bullets(data.fetch("decisions").map { |d| [d.fetch("question"), *d.fetch("options").map { |o| "  - #{o}" }].join("\n") })}
+      #{bullets(decisions(data, updates).map { |d| [d.fetch("question"), *d.fetch("options").map { |o| "  - #{o}" }].join("\n") })}
 
       ## 画面で確かめること
       #{bullets(data.fetch("screen_checks").map { |c| "#{c.fetch("where")}: #{c.fetch("action")} → #{c.fetch("expected")}" })}
@@ -71,6 +71,21 @@ module DependabotComment
     id = find_comment_id(comments)
     body = id && comments.find { |c| c["id"] == id }.fetch("body", "")
     body && body[KEY_LINE, 1]
+  end
+
+  ABOUT_REMOVAL = /使っていない|未使用|不要|削除|外す/
+
+  # Claude says whether each updated package is used; the script asks about the unused ones,
+  # and drops Claude's own version of the same question.
+  def decisions(data, updates)
+    names = updates.map { |u| u[:name] }
+    unused = data.fetch("dependencies", []).select { |d| d["used"] == false && names.include?(d["name"]) }
+    asked = unused.map do |d|
+      { "question" => "使っていない `#{d["name"]}` を削除するか（根拠: #{d["evidence"]}）", "options" => %w[削除する 残して更新する] }
+    end
+    asked + data.fetch("decisions").reject do |d|
+      d["question"].match?(ABOUT_REMOVAL) && unused.any? { |u| d["question"].include?(u["name"]) }
+    end
   end
 
   def risk(from_claude, majors)
@@ -150,8 +165,9 @@ if $PROGRAM_NAME == __FILE__
       path = File.join(ARGV[3].to_s, f)
       JSON.parse(File.read(path)) if ARGV[3] && File.exist?(path)
     end
-    majors = pr ? PrContext.majors(PrContext.parse_updates(pr["body"])) : []
-    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node, majors: majors)
+    updates = pr ? PrContext.parse_updates(pr["body"]) : []
+    print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node,
+                                         majors: PrContext.majors(updates), updates: updates)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
