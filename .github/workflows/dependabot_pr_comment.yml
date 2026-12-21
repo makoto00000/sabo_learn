@@ -38,7 +38,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 18
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
       REPO: ${{ github.repository }}
@@ -143,7 +143,7 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         continue-on-error: true
         # Shorter than the job, so the failure comment can still be posted.
-        timeout-minutes: 7
+        timeout-minutes: 9
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -156,7 +156,7 @@ jobs:
           claude_args: >-
             --permission-mode default
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
-            --max-turns 30
+            --max-turns 50
             --json-schema '${{ steps.cfg.outputs.schema }}'
 
       - name: Render comment
