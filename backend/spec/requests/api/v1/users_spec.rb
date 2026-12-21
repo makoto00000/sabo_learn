@@ -54,7 +54,7 @@ RSpec.describe 'UsersController' do
     context 'ユーザー作成失敗' do
       it 'エラーが返される' do
         post api_v1_user_path, params: { user: { name: '', email: '', password: '', password_confirmation: '', birthday: '' } }
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
         expect(response.body).to include('error')
       end
     end
