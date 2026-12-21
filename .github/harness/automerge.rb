@@ -1,4 +1,5 @@
-# Says whether a Dependabot PR meets the conditions for merging without a person. It never merges.
+# Says whether a Dependabot PR meets the conditions for merging without a person.
+# The comment shows the verdict; the merge job asks again right before it merges.
 # Claude's answers can only stop a merge, and anything unknown stops it too.
 #   .pr-context/published.json  {package => when the new version was published, or null}
 require "json"
@@ -9,22 +10,39 @@ require_relative "pr_context"
 
 module Automerge
   MIN_AGE_DAYS = 7
+  DEPENDENCY_FILES = %w[package.json package-lock.json Gemfile Gemfile.lock].freeze
 
   module_function
 
+  # pr: {"body", "files"} from `gh pr view --json body,files`
+  def judge(pr, **facts)
+    updates = PrContext.parse_updates(pr["body"])
+    reasons(updates: updates, truncated: !PrContext.truncation_notice(pr["body"], updates).nil?,
+            files: pr.fetch("files", []).map { |f| f["path"] }, **facts)
+  end
+
   # ci, node, published: contents of ci-results.json, node.json and published.json, or nil when missing.
-  # decisions, screens: how many items the comment leaves to a person.
+  # decisions, screens: how many items the comment leaves to a person, or nil when unknown.
   # Returns the reasons not to merge; empty when every condition is met.
-  def reasons(updates:, truncated:, ci:, node:, published:, decisions:, screens:, now: Time.now)
+  def reasons(updates:, truncated:, files:, ci:, node:, published:, decisions:, screens:, now: Time.now)
     majors = PrContext.majors(updates).map { |u| "#{u[:name]} #{u[:from]} → #{u[:to]}" }
     [
       ("更新するパッケージが分からない" if updates.empty?),
       ("PRの本文が途中で切れていて、更新の一部が分からない" if truncated),
       ("majorの更新を含む（#{majors.join("、")}）" unless majors.empty?),
-      ci_reason(ci), node_reason(node), *age_reasons(updates, published || {}, now),
-      ("人が決めることが#{decisions}件ある" if decisions.positive?),
-      ("画面で確かめることが#{screens}件ある" if screens.positive?)
+      files_reason(files), ci_reason(ci), node_reason(node), *age_reasons(updates, published || {}, now),
+      ("AIの調査結果が分からない" if decisions.nil? || screens.nil?),
+      ("人が決めることが#{decisions}件ある" if decisions&.positive?),
+      ("画面で確かめることが#{screens}件ある" if screens&.positive?)
     ].compact
+  end
+
+  # Workflow files hold the Claude token and the right to merge, so a person reads changes to them.
+  def files_reason(files)
+    return "変えるファイルが分からない" if files.empty?
+
+    others = files.reject { |f| DEPENDENCY_FILES.include?(File.basename(f)) }
+    "依存の宣言とlockfile以外のファイルを変える（#{others.join("、")}）" unless others.empty?
   end
 
   def ci_reason(ci)

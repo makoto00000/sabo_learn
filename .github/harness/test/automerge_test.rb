@@ -1,12 +1,12 @@
-# 2026-12-21: before merging anything automatically, the comment only says whether a PR would qualify.
-# The script decides. Claude's answers can only stop a merge, and anything unknown stops it too.
+# 2026-12-21: the script decides whether a PR is merged without a person.
+# Claude's answers can only stop a merge, and anything unknown stops it too.
 require "minitest/autorun"
 require "time"
 require_relative "../automerge"
 
 class AutomergeTest < Minitest::Test
   NOW = Time.parse("2026-12-21T00:00:00Z")
-  GOOD = { updates: [{ name: "bcrypt", from: "3.1.20", to: "3.1.22" }], truncated: false,
+  GOOD = { updates: [{ name: "bcrypt", from: "3.1.20", to: "3.1.22" }], truncated: false, files: ["backend/Gemfile", "backend/Gemfile.lock"],
            ci: [{ "name" => "Backend Test", "conclusion" => "success" }], node: [],
            published: { "bcrypt" => "2026-12-01T00:00:00Z" }, decisions: 0, screens: 0, now: NOW }.freeze
 
@@ -51,6 +51,25 @@ class AutomergeTest < Minitest::Test
 
   def test_anything_left_to_a_person_stops_it
     assert_equal ["人が決めることが1件ある", "画面で確かめることが2件ある"], reasons(decisions: 1, screens: 2)
+  end
+
+  def test_an_unknown_investigation_stops_it
+    assert_equal ["AIの調査結果が分からない"], reasons(decisions: nil, screens: nil)
+  end
+
+  # Workflow files hold the Claude token and the right to merge, so a person reads changes to them.
+  def test_only_dependency_files_may_change
+    assert_empty reasons(files: ["frontend/app/package.json", "frontend/app/package-lock.json"])
+    assert_equal ["依存の宣言とlockfile以外のファイルを変える（.github/workflows/a.yml）"],
+                 reasons(files: ["backend/Gemfile.lock", ".github/workflows/a.yml"])
+    assert_equal ["依存の宣言とlockfile以外のファイルを変える（backend/app/Gemfile.rb）"], reasons(files: ["backend/app/Gemfile.rb"])
+    assert_equal ["変えるファイルが分からない"], reasons(files: [])
+  end
+
+  def test_judge_reads_the_pr
+    pr = { "body" => "Bumps the g group with 2 updates:\n\nUpdates `bcrypt` from 3.1.20 to 3.1.22\n", "files" => [{ "path" => "backend/Gemfile.lock" }] }
+    out = Automerge.judge(pr, **GOOD.slice(:ci, :node, :published, :decisions, :screens, :now))
+    assert_equal ["PRの本文が途中で切れていて、更新の一部が分からない"], out
   end
 
   def test_all_reasons_are_listed_together

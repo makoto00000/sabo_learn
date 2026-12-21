@@ -1,9 +1,12 @@
 version: 2
+# cooldown: auto-merge needs versions published at least 7 days ago (.github/harness/automerge.rb),
+# and a PR is not judged again when it gets old enough. One more day covers rounding.
 updates:
   - package-ecosystem: bundler
     directory: /backend
     target-branch: develop
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    cooldown: { default-days: 8 }
     open-pull-requests-limit: 3
     groups:
       backend-minor-and-patch: { update-types: [minor, patch] }
@@ -11,6 +14,7 @@ updates:
     directory: /frontend/app
     target-branch: develop
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    cooldown: { default-days: 8 }
     open-pull-requests-limit: 3
     groups:
       frontend-minor-and-patch: { update-types: [minor, patch] }
@@ -18,6 +22,7 @@ updates:
     directory: /socket-server
     target-branch: develop
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    cooldown: { default-days: 8 }
     open-pull-requests-limit: 3
     groups:
       socket-minor-and-patch: { update-types: [minor, patch] }
@@ -25,6 +30,7 @@ updates:
     directory: /
     target-branch: develop
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    cooldown: { default-days: 8 }
     open-pull-requests-limit: 3
     groups:
       actions-minor-and-patch: { update-types: [minor, patch] }
