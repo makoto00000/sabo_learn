@@ -210,4 +210,11 @@ class DependabotWorkflowTest < Minitest::Test
     assert_includes ctx, "node_engines.rb"
     assert_includes step_named("Render comment").fetch("run"), '"$KEY" .pr-context'
   end
+
+  def test_schema_asks_whether_each_updated_package_is_used
+    assert_includes schema.fetch("required"), "dependencies"
+    item = schema.dig("properties", "dependencies", "items")
+    assert_equal %w[evidence name used], item.fetch("required").sort
+    assert_equal "boolean", item.dig("properties", "used", "type")
+  end
 end

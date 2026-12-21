@@ -8,6 +8,7 @@
     "ci_failures",
     "breaking_changes",
     "usages",
+    "dependencies",
     "decisions",
     "screen_checks",
     "unverified"
@@ -68,6 +69,33 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "このPRが更新するパッケージごとに1つ",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "used",
+          "evidence"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "PRに書かれたパッケージの名前のまま"
+          },
+          "used": {
+            "type": "boolean",
+            "description": "このリポジトリで使っているか。迷うときは true"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "そう判断した根拠を短く"
           }
         }
       }
