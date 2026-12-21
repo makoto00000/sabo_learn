@@ -55,12 +55,6 @@ class DependabotWorkflowTest < Minitest::Test
     assert_operator claude_args[/--max-turns\s+(\d+)/, 1].to_i, :>=, 30
   end
 
-  # 2026-12-18: comments listed up to 8 manual checks; keep them short enough to read.
-  def test_schema_caps_manual_checks_at_five
-    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
-    assert_equal 5, schema.dig("properties", "manual_checks", "maxItems")
-  end
-
   # 2026-12-18: skip Claude when the same updates already have a successful comment.
   def step_index(&blk) = @job.fetch("steps").index(&blk)
 
@@ -95,21 +89,6 @@ class DependabotWorkflowTest < Minitest::Test
     run = @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run")
     assert_includes run, "dependabot_pr_comment.prompt.md"
     assert_includes run, "dependabot_pr_comment.schema.json"
-  end
-
-  def test_schema_separates_unverified_from_manual_checks
-    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
-    assert_includes schema.fetch("required"), "unverified"
-    assert_equal 5, schema.dig("properties", "unverified", "maxItems")
-  end
-
-  def test_check_items_say_whether_ci_can_tell
-    schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
-    %w[manual_checks unverified].each do |k|
-      item = schema.dig("properties", k, "items")
-      assert_equal %w[ci_can_tell text], item.fetch("required").sort, k
-      assert_equal "boolean", item.dig("properties", "ci_can_tell", "type"), k
-    end
   end
 
   # 2026-12-21: Dependabot ignored `@dependabot recreate` on #125 and #129, so the harness could
@@ -204,5 +183,24 @@ class DependabotWorkflowTest < Minitest::Test
     schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
     assert_includes schema.fetch("required"), "ci_failures"
     assert_equal %w[cause ci], schema.dig("properties", "ci_failures", "items", "required").sort
+  end
+
+  def schema = JSON.parse(File.read(File.expand_path("../dependabot_pr_comment.schema.json", __dir__)))
+
+  # 2026-12-21: one list for people mixed decisions with work CI had done (#129). Each kind has its own fields.
+  def test_schema_separates_decisions_screen_checks_and_unverified
+    props = schema.fetch("properties")
+    refute_includes props, "manual_checks"
+    assert_empty %w[decisions screen_checks unverified] - schema.fetch("required")
+    assert_equal %w[options question], props.dig("decisions", "items", "required").sort
+    assert_equal 2, props.dig("decisions", "items", "properties", "options", "minItems")
+    assert_equal %w[action expected where], props.dig("screen_checks", "items", "required").sort
+    assert_equal "string", props.dig("unverified", "items", "type")
+  end
+
+  # 2026-12-18: comments listed up to 8 checks for people; keep them short enough to read.
+  def test_schema_caps_what_people_have_to_read
+    caps = %w[decisions screen_checks unverified].map { |k| schema.dig("properties", k, "maxItems") }
+    assert_equal [3, 5, 5], caps
   end
 end
