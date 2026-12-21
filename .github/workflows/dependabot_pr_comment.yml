@@ -1,12 +1,24 @@
 name: Dependabot PR Comment
+run-name: "Dependabot PR Comment #${{ github.event.pull_request.number || inputs.pr_number }}"
 
 # Stage 1: Claude investigates a Dependabot PR with read-only tools and returns JSON.
 # A script (not Claude) turns it into one PR comment and keeps updating that same comment.
+#
+# Run it by hand to try a changed harness on the same PR, before or after merging the change:
+#   gh workflow run dependabot_pr_comment.yml --ref <branch> -f pr_number=129
+# --ref picks whose .github/harness is used. A manual run always investigates again and
+# reads CLAUDE_CODE_OAUTH_TOKEN from the Actions secrets, not the Dependabot secrets.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
     branches: [ develop ]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of an open Dependabot PR
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,24 +26,53 @@ permissions:
 
 concurrency:
   # Per actor: a skipped run (human or App push) must not cancel a live Dependabot run.
-  group: dependabot-pr-comment-${{ github.event.pull_request.number }}-${{ github.actor }}
+  group: dependabot-pr-comment-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.actor }}
   cancel-in-progress: true
 
 jobs:
   comment:
     # Only Dependabot's own PRs and pushes; pushes by people or other Apps skip this job.
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    # Manual runs need write access to the repository, and the guard step vets the PR.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
       REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
+      # Code from the PR runs next to the Claude token, so vet the PR before checking it out.
+      - name: Accept only open Dependabot PRs
+        id: guard
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::pr_number must be a number"
+            exit 1
+          fi
+          pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.user.login, .head.repo.full_name // "-", .state, .base.ref] | join(" ")')
+          if [ "$pr" != "dependabot[bot] $REPO open develop" ]; then
+            echo "::error::#$PR_NUMBER is not an open Dependabot PR to develop ($pr)"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
+          # Empty means the default: the merge commit of the PR that triggered the run.
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr_number) || '' }}
           persist-credentials: false
+
+      # Anonymous fetch: works because this repository is public.
+      - name: Use the harness from the chosen branch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- .github/harness
 
       - name: Collect PR context
         env:
@@ -58,7 +99,7 @@ jobs:
           key=$(ruby .github/harness/dependabot_comment.rb key "$salt" < .pr-context/pr.json)
           old=$(ruby .github/harness/dependabot_comment.rb existing-key < "$RUNNER_TEMP/comments.json")
           echo "key=$key" >> "$GITHUB_OUTPUT"
-          if [ -n "$old" ] && [ "$old" = "$key" ]; then
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ -n "$old" ] && [ "$old" = "$key" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "The same updates were already investigated; skipping Claude."
           fi
