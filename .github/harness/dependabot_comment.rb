@@ -10,8 +10,9 @@ require_relative "pr_context"
 module DependabotComment
   MARKER = "<!-- sabo-harness:dependabot-pr-comment -->".freeze
   BOT_LOGIN = "github-actions[bot]".freeze
-  FOOTER = "このコメントはAIが書いた。マージの判断は人がする。".freeze
-  KEY_LINE = /^<!-- sabo-harness:key=(\h+) -->$/
+  FOOTER = "調査はAI、CIとNodeとマージの判定はスクリプトがした。".freeze
+  # Matched only at the top of the comment, where Claude's text cannot reach.
+  LEFT_TO_PEOPLE = /\A#{Regexp.escape(MARKER)}\n<!-- sabo-harness:key=(\h+) -->\n<!-- sabo-harness:left-to-people=(\d+),(\d+) -->$/
   VERSION_LINE = /^(?:Bumps|Updates) .* from \S+ to \S+/
 
   module_function
@@ -19,20 +20,22 @@ module DependabotComment
   # data: Hash shaped by dependabot_pr_comment.schema.json, or nil when Claude failed.
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
   # ci, node: results from ci_results.rb and node_engines.rb; majors and updates: from PrContext.
-  # automerge: reasons from automerge.rb. The script, not Claude, states these facts.
-  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [], automerge: nil)
+  # automerge: reasons from automerge.rb; merges: whether this run goes on to merge.
+  # The script, not Claude, states these facts.
+  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [], automerge: nil, merges: false)
     return failure(run_url) if data.nil?
 
+    left = "#{decisions(data, updates).size},#{data.fetch("screen_checks").size}"
     <<~MD
       #{MARKER}
-      #{"<!-- sabo-harness:key=#{key} -->" if key}
+      #{"<!-- sabo-harness:key=#{key} -->\n<!-- sabo-harness:left-to-people=#{left} -->" if key}
       ## 概要
       #{data.fetch("summary")}
 
       ## 危険度
       #{risk(data.fetch("risk"), majors)}
 
-      #{automerge_section(automerge)}#{ci_section(ci, data.fetch("ci_failures", []))}#{node_section(node)}## 破壊的変更
+      #{automerge_section(automerge, merges)}#{ci_section(ci, data.fetch("ci_failures", []))}#{node_section(node)}## 破壊的変更
       #{bullets(data.fetch("breaking_changes"))}
 
       ## 使っている箇所
@@ -68,10 +71,17 @@ module DependabotComment
     Digest::SHA256.hexdigest([salt, pr.fetch("title", ""), *lines].join("\n"))[0, 16]
   end
 
-  def existing_key(comments)
+  def existing_key(comments) = record(comments)&.first
+
+  # Returns [decisions, screen checks] counted in the comment for the same updates, or nil.
+  def left_to_people(comments, key)
+    found, *counts = record(comments)
+    counts.map(&:to_i) if found && found == key
+  end
+
+  def record(comments)
     id = find_comment_id(comments)
-    body = id && comments.find { |c| c["id"] == id }.fetch("body", "")
-    body && body[KEY_LINE, 1]
+    id && comments.find { |c| c["id"] == id }.fetch("body", "").match(LEFT_TO_PEOPLE)&.captures
   end
 
   ABOUT_REMOVAL = /使っていない|未使用|不要|削除|外す/
@@ -95,10 +105,13 @@ module DependabotComment
     "high（majorの更新: #{majors.map { |u| "#{u[:name]} #{u[:from]} → #{u[:to]}" }.join("、")}）"
   end
 
-  def automerge_section(reasons)
+  def automerge_section(reasons, merges)
     return "" if reasons.nil?
 
-    verdict = "#{reasons.empty? ? "満たす" : "満たさない"}（判定だけで、マージはしない）"
+    verdict = if reasons.any? then "満たさない。人がマージを判断する"
+              elsif merges then "満たす。マージの直前にもう一度判定し、変わらなければ自動でマージする"
+              else "満たす。手動の試し実行なので、マージはしない"
+              end
     "## 自動マージの条件\n#{[verdict, *reasons.map { |r| "- #{r}" }].join("\n")}\n\n"
   end
 
@@ -160,6 +173,13 @@ module DependabotComment
   end
 end
 
+def read_context(dir, names)
+  names.map do |f|
+    path = File.join(dir.to_s, f)
+    JSON.parse(File.read(path)) if dir && File.exist?(path)
+  end
+end
+
 if $PROGRAM_NAME == __FILE__
   case ARGV[0]
   when "render"
@@ -169,18 +189,20 @@ if $PROGRAM_NAME == __FILE__
     rescue JSON::ParserError
       nil
     end
-    ci, node, published, pr = %w[ci-results.json node.json published.json pr.json].map do |f|
-      path = File.join(ARGV[3].to_s, f)
-      JSON.parse(File.read(path)) if ARGV[3] && File.exist?(path)
-    end
+    ci, node, published, pr = read_context(ARGV[3], %w[ci-results.json node.json published.json pr.json])
     updates = pr ? PrContext.parse_updates(pr["body"]) : []
-    automerge = if data && pr
-                  Automerge.reasons(updates: updates, truncated: !PrContext.truncation_notice(pr["body"], updates).nil?,
-                                    ci: ci, node: node, published: published,
-                                    decisions: DependabotComment.decisions(data, updates).size, screens: data.fetch("screen_checks").size)
-                end
+    if data && pr
+      automerge = Automerge.judge(pr, ci: ci, node: node, published: published,
+                                      decisions: DependabotComment.decisions(data, updates).size, screens: data.fetch("screen_checks").size)
+    end
     print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node,
-                                         majors: PrContext.majors(updates), updates: updates, automerge: automerge)
+                                         majors: PrContext.majors(updates), updates: updates, automerge: automerge, merges: ENV["MERGES"] == "true")
+  when "verdict"
+    # Prints one reason per line; no output means that the PR qualifies.
+    ci, node, published, pr = read_context(ARGV.fetch(2), %w[ci-results.json node.json published.json pr.json])
+    abort "pr.json is missing" if pr.nil?
+    decisions, screens = DependabotComment.left_to_people(JSON.parse(File.read(ARGV.fetch(3))), ARGV.fetch(1))
+    puts Automerge.judge(pr, ci: ci, node: node, published: published, decisions: decisions, screens: screens)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"
@@ -190,6 +212,7 @@ if $PROGRAM_NAME == __FILE__
     id = DependabotComment.find_comment_id(JSON.parse($stdin.read))
     puts id if id
   else
-    abort "usage: dependabot_comment.rb render RUN_URL [KEY [PR_CONTEXT_DIR]] < structured.json | find|existing-key < comments.json | key [SALT] < pr.json"
+    abort "usage: dependabot_comment.rb render RUN_URL [KEY [PR_CONTEXT_DIR]] < structured.json | " \
+          "verdict KEY PR_CONTEXT_DIR COMMENTS_JSON | find|existing-key < comments.json | key [SALT] < pr.json"
   end
 end

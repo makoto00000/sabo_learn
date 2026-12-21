@@ -3,11 +3,14 @@ run-name: "Dependabot PR Comment #${{ github.event.pull_request.number || inputs
 
 # Stage 1: Claude investigates a Dependabot PR with read-only tools and returns JSON.
 # A script (not Claude) turns it into one PR comment and keeps updating that same comment.
+# Then the merge job, which has no Claude, merges the PR when a script finds nothing to stop it
+# (conditions: .github/harness/automerge.rb). To stop merging, delete the merge job.
 #
 # Run it by hand to try a changed harness on the same PR, before or after merging the change:
 #   gh workflow run dependabot_pr_comment.yml --ref <branch> -f pr_number=129
 # --ref picks whose .github/harness is used. A manual run always investigates again and
 # reads CLAUDE_CODE_OAUTH_TOKEN from the Actions secrets, not the Dependabot secrets.
+# It judges but does not merge, unless you add -f merge=true.
 
 on:
   pull_request:
@@ -19,6 +22,10 @@ on:
         description: Number of an open Dependabot PR
         required: true
         type: string
+      merge:
+        description: Merge the PR when it meets the auto-merge conditions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +46,9 @@ jobs:
       (github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    outputs:
+      key: ${{ steps.check.outputs.key }}
+      head: ${{ steps.pr.outputs.head }}
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
       REPO: ${{ github.repository }}
@@ -76,12 +86,14 @@ jobs:
           git checkout "$GITHUB_SHA" -- .github/harness
 
       - name: Collect PR context
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .pr-context
           gh pr view "$PR_NUMBER" --json title,body,files,headRefOid > .pr-context/pr.json
           gh pr diff "$PR_NUMBER" > .pr-context/diff.patch
+          echo "head=$(jq -r .headRefOid .pr-context/pr.json)" >> "$GITHUB_OUTPUT"
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -166,6 +178,7 @@ jobs:
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           KEY: ${{ steps.check.outputs.key }}
+          MERGES: ${{ github.event_name == 'pull_request' || inputs.merge }}
         run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" .pr-context > body.md
 
       - name: Create or update the comment
@@ -185,3 +198,67 @@ jobs:
         run: |
           echo "Claude step failed; a failure comment was posted instead."
           exit 1
+
+  # Runs only after a successful comment job. No Claude and no code from the PR run here:
+  # the scripts come from the base branch, and only dependency files are taken from the PR.
+  merge:
+    needs: comment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+      REPO: ${{ github.repository }}
+      KEY: ${{ needs.comment.outputs.key }}
+      HEAD_SHA: ${{ needs.comment.outputs.head }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A manual run uses the harness of the branch it was started from.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      - name: Collect the facts again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_WAIT_SECONDS: "300"
+        run: |
+          set -o pipefail # a file that cannot be taken must stop the job, not leave the old one
+          mkdir -p .pr-context
+          gh pr view "$PR_NUMBER" -R "$REPO" --json title,body,files,headRefOid > .pr-context/pr.json
+          if [ "$(jq -r .headRefOid .pr-context/pr.json)" != "$HEAD_SHA" ]; then
+            echo "::error::The PR changed after it was investigated"
+            exit 1
+          fi
+          git fetch --quiet --depth 1 origin "$HEAD_SHA"
+          jq -r '.files[].path | select(test("(^|/)(package(-lock)?\\.json|Gemfile(\\.lock)?)$"))' .pr-context/pr.json |
+            while IFS= read -r file; do git checkout "$HEAD_SHA" -- "$file"; done
+          ruby .github/harness/node_engines.rb develop "$REPO" .pr-context < .pr-context/pr.json
+          ruby .github/harness/automerge.rb .pr-context < .pr-context/pr.json
+          ruby .github/harness/ci_results.rb .github/workflows develop "$REPO" .pr-context < .pr-context/pr.json
+
+      - name: Judge again
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > "$RUNNER_TEMP/comments.json"
+          reasons=$(ruby .github/harness/dependabot_comment.rb verdict "$KEY" .pr-context "$RUNNER_TEMP/comments.json")
+          if [ -z "$reasons" ]; then
+            echo "merge=true" >> "$GITHUB_OUTPUT"
+            echo "#$PR_NUMBER: 自動マージの条件を満たす" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "merge=false" >> "$GITHUB_OUTPUT"
+            printf '#%s: 自動マージの条件を満たさない\n\n%s\n' "$PR_NUMBER" "$(printf '%s' "$reasons" | sed 's/^/- /')" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Merge
+        if: steps.verdict.outputs.merge == 'true' && (github.event_name == 'pull_request' || inputs.merge)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge "$PR_NUMBER" -R "$REPO" --merge --match-head-commit "$HEAD_SHA"

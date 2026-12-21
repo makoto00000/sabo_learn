@@ -218,14 +218,122 @@ class DependabotWorkflowTest < Minitest::Test
     assert_equal "boolean", item.dig("properties", "used", "type")
   end
 
-  # 2026-12-21: the workflow only reports whether a PR would qualify. It must not be able to merge.
   def test_release_dates_are_collected_for_the_automerge_verdict
     assert_includes @job.fetch("steps").find { |s| s["id"] == "context" }.fetch("run"), "automerge.rb"
   end
 
-  def test_the_workflow_cannot_merge
-    refute_match(/gh pr merge|enablePullRequestAutoMerge|pulls\/[^ ]*\/merge"?( |$)/, @job.fetch("steps").map { |s| s["run"] }.compact.join("\n"))
+  # 2026-12-21: only the merge job can merge, and it never runs Claude or code from the PR.
+  MERGES = /gh pr merge|enablePullRequestAutoMerge|pulls\/[^ ]*\/merge"?( |$)/
+
+  def merge = @wf.fetch("jobs").fetch("merge")
+
+  def merge_step(name) = merge.fetch("steps").find { |s| s["name"] == name } || flunk("no step: #{name}")
+
+  def test_the_job_that_runs_claude_cannot_merge
+    refute_match(MERGES, @job.fetch("steps").map { |s| s["run"] }.compact.join("\n"))
     assert_equal "read", @wf.fetch("permissions").fetch("contents")
+    refute_includes @job, "permissions"
+  end
+
+  def test_the_merge_job_has_no_claude_and_no_other_actions
+    uses = merge.fetch("steps").filter_map { |s| s["uses"] }
+    assert_equal ["actions/checkout@v4"], uses
+    refute_includes merge.to_s, "CLAUDE_CODE_OAUTH_TOKEN"
+    assert_equal({ "contents" => "write", "actions" => "read", "pull-requests" => "write" }, merge.fetch("permissions"))
+  end
+
+  def test_the_merge_job_waits_for_a_successful_comment
+    assert_equal "comment", merge.fetch("needs")
+    refute_match(/always\(\)|failure\(\)|cancelled\(\)/, merge["if"].to_s)
+  end
+
+  def test_the_merge_job_uses_the_harness_of_the_base_branch
+    checkout = merge.fetch("steps").find { |s| s["uses"] }
+    assert_equal false, checkout.dig("with", "persist-credentials")
+    assert_includes checkout.dig("with", "ref"), "github.event.pull_request.base.ref"
+    refute_match(/refs\/pull|head/, checkout.dig("with", "ref"))
+  end
+
+  def test_the_token_is_not_given_to_the_whole_merge_job
+    refute (merge["env"] || {}).key?("GH_TOKEN")
+  end
+
+  def test_merging_needs_the_verdict_and_an_automatic_run_or_an_explicit_request
+    cond = merge_step("Merge").fetch("if")
+    assert_includes cond, "steps.verdict.outputs.merge == 'true'"
+    assert_includes cond, "(github.event_name == 'pull_request' || inputs.merge)"
+    input = triggers.fetch("workflow_dispatch").fetch("inputs").fetch("merge")
+    assert_equal ["boolean", false], input.values_at("type", "default")
+  end
+
+  # The Node verdict reads the PR's lockfile. If taking it out fails, the old lockfile would pass.
+  def collect(head:, checkout_status: 0, files: ["frontend/app/package-lock.json", "a/b.yml"])
+    script = merge_step("Collect the facts again").fetch("run")
+    Dir.mktmpdir do |dir|
+      bin = File.join(dir, "bin")
+      Dir.mkdir(bin)
+      { "gh" => "printf '%s' \"$PR_JSON\"", "ruby" => "echo \"ruby $1\" >> \"$CALLS\"",
+        "git" => "echo \"git $*\" >> \"$CALLS\"; [ \"$1\" != checkout ] || exit $CHECKOUT_STATUS" }.each do |name, body|
+        File.write(File.join(bin, name), "#!/bin/sh\n#{body}\n")
+        File.chmod(0o755, File.join(bin, name))
+      end
+      calls = File.join(dir, "calls")
+      env = { "PATH" => "#{bin}:#{ENV.fetch("PATH")}", "CALLS" => calls, "CHECKOUT_STATUS" => checkout_status.to_s, "HEAD_SHA" => "abc", "REPO" => "o/r",
+              "PR_NUMBER" => "1", "PR_JSON" => JSON.generate("headRefOid" => head, "files" => files.map { |f| { "path" => f } }) }
+      status = Open3.capture2e(env, "bash", "-e", "-c", script, chdir: dir)[1]
+      [status.success?, File.exist?(calls) ? File.read(calls) : ""]
+    end
+  end
+
+  def test_only_dependency_files_are_taken_from_the_pr
+    ok, calls = collect(head: "abc")
+    assert ok
+    assert_equal ["git checkout abc -- frontend/app/package-lock.json"], calls.lines(chomp: true).grep(/checkout/)
+    assert_includes calls, "ci_results.rb"
+  end
+
+  def test_the_merge_job_stops_when_the_pr_changed_or_its_files_cannot_be_taken
+    assert_equal [false, ""], collect(head: "def")
+    ok, calls = collect(head: "abc", checkout_status: 1)
+    refute ok
+    refute_includes calls, "ruby"
+    refute collect(head: "abc", files: [nil]).first, "jq fails on a path that is not a string"
+  end
+
+  def test_only_the_commit_that_was_investigated_is_merged
+    assert_includes merge_step("Merge").fetch("run"), '--match-head-commit "$HEAD_SHA"'
+    assert_includes merge.fetch("env").fetch("HEAD_SHA"), "needs.comment.outputs.head"
+    assert_includes @job.fetch("outputs").keys, "key"
+  end
+
+  def run_verdict(ruby_output, ruby_status: 0)
+    script = merge.fetch("steps").find { |s| s["id"] == "verdict" }.fetch("run")
+    Dir.mktmpdir do |dir|
+      { "ruby" => "#!/bin/sh\nprintf '%s' \"$RUBY_OUTPUT\"\nexit $RUBY_STATUS\n", "gh" => "#!/bin/sh\necho '{}'\n", "jq" => "#!/bin/sh\ncat\n" }.each do |name, body|
+        File.write(File.join(dir, name), body)
+        File.chmod(0o755, File.join(dir, name))
+      end
+      out = File.join(dir, "output")
+      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "RUBY_OUTPUT" => ruby_output, "RUBY_STATUS" => ruby_status.to_s, "GITHUB_OUTPUT" => out,
+              "GITHUB_STEP_SUMMARY" => File.join(dir, "summary"), "RUNNER_TEMP" => dir, "REPO" => "o/r", "PR_NUMBER" => "1", "KEY" => "k" }
+      status = Open3.capture2e(env, "bash", "-e", "-c", script)[1]
+      [status.success?, File.exist?(out) ? File.read(out) : ""]
+    end
+  end
+
+  def test_the_verdict_step_merges_only_when_the_script_succeeds_without_reasons
+    assert_equal [true, "merge=true\n"], run_verdict("")
+    assert_equal [true, "merge=false\n"], run_verdict("CIの結果が分からない\n")
+    assert_equal [false, ""], run_verdict("", ruby_status: 1)
+  end
+
+  # Dependabot proposes a release after 3 days unless told otherwise. The verdict needs 7,
+  # and nothing judges a PR again when it gets old enough.
+  def test_dependabot_waits_longer_than_the_verdict_needs
+    require_relative "../automerge"
+    updates = YAML.safe_load(File.read(File.expand_path("../../dependabot.yml", __dir__))).fetch("updates")
+    days = updates.map { |u| u.dig("cooldown", "default-days").to_i }
+    assert_operator days.min, :>, Automerge::MIN_AGE_DAYS
   end
 
   def test_claude_is_not_told_about_the_automerge_verdict
