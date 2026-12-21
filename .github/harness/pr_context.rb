@@ -38,6 +38,13 @@ module PrContext
     Gem::Version.new(num)
   end
 
+  def majors(updates)
+    updates.select do |u|
+      from, to = version(u[:from]), version(u[:to])
+      from && to && from.segments.first != to.segments.first
+    end
+  end
+
   def select_releases(releases, from:, to:)
     lo = version(from)
     hi = version(to)
