@@ -14,6 +14,10 @@ updates:
     open-pull-requests-limit: 3
     groups:
       frontend-minor-and-patch: { update-types: [minor, patch] }
+    # Their majors need a newer Node than 21.5.0; remove these lines when Node is updated.
+    ignore:
+      - { dependency-name: "@testing-library/jest-dom", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "@sentry/nextjs", update-types: ["version-update:semver-major"] }
   - package-ecosystem: npm
     directory: /socket-server
     target-branch: develop
