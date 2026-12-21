@@ -19,9 +19,6 @@ module DependabotComment
   def render(data, run_url:, key: nil, ci: nil)
     return failure(run_url) if data.nil?
 
-    human, human_ci = split_by_ci(data.fetch("manual_checks"))
-    unverified, unverified_ci = split_by_ci(data.fetch("unverified", []))
-
     <<~MD
       #{MARKER}
       #{"<!-- sabo-harness:key=#{key} -->" if key}
@@ -37,12 +34,15 @@ module DependabotComment
       ## 使っている箇所
       #{bullets(data.fetch("usages").map { |u| "`#{u.fetch("path")}`: #{u.fetch("note")}" })}
 
-      ## 人が確かめること
-      #{bullets(human)}
+      ## 人が決めること
+      #{bullets(data.fetch("decisions").map { |d| [d.fetch("question"), *d.fetch("options").map { |o| "  - #{o}" }].join("\n") })}
+
+      ## 画面で確かめること
+      #{bullets(data.fetch("screen_checks").map { |c| "#{c.fetch("where")}: #{c.fetch("action")} → #{c.fetch("expected")}" })}
 
       ## AIが確かめられなかったこと
-      #{bullets(unverified)}
-      #{folded_ci(human_ci + unverified_ci)}
+      #{bullets(data.fetch("unverified"))}
+
       ---
       #{FOOTER} [実行ログ](#{run_url})
     MD
@@ -70,13 +70,6 @@ module DependabotComment
     body && body[KEY_LINE, 1]
   end
 
-  # Items are {"text", "ci_can_tell"}; plain strings come from the older schema.
-  # Returns [texts for people, texts that CI results answer].
-  def split_by_ci(items)
-    ci, rest = items.partition { |i| i.is_a?(Hash) && i["ci_can_tell"] == true }
-    [rest, ci].map { |list| list.map { |i| i.is_a?(Hash) ? i.fetch("text") : i } }
-  end
-
   def ci_section(ci, causes)
     return "" if ci.nil?
     return "## CIの結果\nこのPRで走るCIはない\n\n" if ci.empty?
@@ -85,15 +78,16 @@ module DependabotComment
       line = "- #{CiResults.label(r["conclusion"])}: #{r["url"] ? "[#{r["name"]}](#{r["url"]})" : r["name"]}"
       next line unless r["conclusion"] == "failure"
 
-      [line, *causes.select { |c| c["ci"] == r["name"] }.map { |c| "  - 原因（AIの読み取り）: #{c["cause"]}" }].join("\n")
+      [line, *ci_steps(r), *causes.select { |c| c["ci"] == r["name"] }.map { |c| "  - 原因（AIの読み取り）: #{c["cause"]}" }].join("\n")
     end
     "## CIの結果\n#{lines.join("\n")}\n\n"
   end
 
-  def folded_ci(texts)
-    return "" if texts.empty?
-
-    "\n<details><summary>CIの結果で分かること（AIがそう判断した項目）</summary>\n\n#{bullets(texts)}\n\n</details>\n"
+  def ci_steps(result)
+    { "failed" => "落ちたステップ", "skipped" => "実行されなかったステップ" }.filter_map do |key, label|
+      names = result.fetch("failed_jobs", []).flat_map { |j| j[key] }
+      "  - #{label}: #{names.join("、")}" unless names.empty?
+    end
   end
 
   def bullets(items)
