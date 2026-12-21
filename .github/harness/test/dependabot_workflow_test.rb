@@ -2,6 +2,8 @@
 require "minitest/autorun"
 require "yaml"
 require "json"
+require "open3"
+require "tmpdir"
 
 class DependabotWorkflowTest < Minitest::Test
   PATH = File.expand_path("../../workflows/dependabot_pr_comment.yml", __dir__)
@@ -108,5 +110,75 @@ class DependabotWorkflowTest < Minitest::Test
       assert_equal %w[ci_can_tell text], item.fetch("required").sort, k
       assert_equal "boolean", item.dig("properties", "ci_can_tell", "type"), k
     end
+  end
+
+  # 2026-12-21: Dependabot ignored `@dependabot recreate` on #125 and #129, so the harness could
+  # not be tried again there. People with write access can now run stage 1 on a PR by number.
+  def triggers = @wf["on"] || @wf[true]
+
+  def step_named(name) = @job.fetch("steps").find { |s| s["name"] == name }
+
+  def test_manual_run_takes_a_required_pr_number
+    input = triggers.fetch("workflow_dispatch").fetch("inputs").fetch("pr_number")
+    assert_equal true, input["required"]
+  end
+
+  def test_automatic_runs_still_need_dependabot_as_author_and_actor
+    cond = @job.fetch("if")
+    assert_includes cond, "github.event_name == 'workflow_dispatch'"
+    assert_includes cond, "github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'"
+  end
+
+  # The harness scripts run next to the Claude token, so the PR is vetted before its code is checked out.
+  def test_manual_run_vets_the_pr_before_checkout
+    guard = step_index { |s| s["id"] == "guard" }
+    assert guard, "needs a step with id: guard"
+    assert_operator guard, :<, step_index { |s| s["uses"].to_s.start_with?("actions/checkout") }
+    assert_equal "github.event_name == 'workflow_dispatch'", @job.fetch("steps")[guard]["if"]
+  end
+
+  def run_guard(pr_number, api_reply)
+    script = @job.fetch("steps").find { |s| s["id"] == "guard" }.fetch("run")
+    Dir.mktmpdir do |dir|
+      gh = File.join(dir, "gh")
+      File.write(gh, "#!/bin/sh\nprintf '%s\\n' \"$GH_REPLY\"\n")
+      File.chmod(0o755, gh)
+      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "GH_REPLY" => api_reply,
+              "REPO" => "o/r", "PR_NUMBER" => pr_number }
+      Open3.capture2e(env, "bash", "-e", "-c", script)[1].success?
+    end
+  end
+
+  def test_guard_accepts_an_open_dependabot_pr
+    assert run_guard("129", "dependabot[bot] o/r open develop")
+  end
+
+  def test_guard_refuses_everything_else
+    refute run_guard("1", "someone o/r open develop"), "another author"
+    refute run_guard("1", "dependabot[bot] fork/r open develop"), "a fork"
+    refute run_guard("1", "dependabot[bot] o/r closed develop"), "a closed PR"
+    refute run_guard("1", "dependabot[bot] o/r open main"), "another base branch"
+    refute run_guard("1/merge", "dependabot[bot] o/r open develop"), "not a number"
+    refute run_guard("", "dependabot[bot] o/r open develop"), "empty"
+    refute run_guard("1\nx", "dependabot[bot] o/r open develop"), "more than one line"
+  end
+
+  def test_manual_run_checks_out_the_pr_with_the_harness_of_the_chosen_branch
+    checkout = @job.fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout") }
+    assert_includes checkout.dig("with", "ref").to_s, "refs/pull/"
+    harness = step_named("Use the harness from the chosen branch")
+    assert_equal "github.event_name == 'workflow_dispatch'", harness["if"]
+    assert_includes harness.fetch("run"), 'git checkout "$GITHUB_SHA" -- .github/harness'
+  end
+
+  def test_manual_run_never_skips
+    run = @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run")
+    assert_match(/if \[ "\$GITHUB_EVENT_NAME" != "workflow_dispatch" \] && .*"\$old" = "\$key"/, run)
+  end
+
+  def test_pr_number_comes_from_either_trigger
+    expr = "github.event.pull_request.number || inputs.pr_number"
+    assert_includes @job.fetch("env").fetch("PR_NUMBER"), expr
+    assert_includes @wf.fetch("concurrency").fetch("group"), expr
   end
 end
