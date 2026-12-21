@@ -106,7 +106,8 @@ jobs:
           fi
 
       # Claude has no network, so the workflow gathers the release notes and the CI results for it.
-      - name: Collect release notes
+      # Version ranges are judged by npm's semver, because Claude has misread one.
+      - name: Collect release notes and judge Node ranges
         id: context
         if: steps.check.outputs.skip != 'true'
         env:
@@ -114,6 +115,7 @@ jobs:
         run: |
           ruby .github/harness/pr_context.rb release-notes .pr-context/release-notes < .pr-context/pr.json
           ls .pr-context/release-notes
+          ruby .github/harness/node_engines.rb develop "$REPO" .pr-context < .pr-context/pr.json
 
       # CI starts together with this workflow and takes about 100 seconds.
       - name: Wait for CI and collect its results
@@ -162,7 +164,7 @@ jobs:
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           KEY: ${{ steps.check.outputs.key }}
-        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" .pr-context/ci-results.json > body.md
+        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" .pr-context > body.md
 
       - name: Create or update the comment
         if: steps.check.outputs.skip != 'true'
