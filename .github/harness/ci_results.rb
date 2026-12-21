@@ -58,10 +58,11 @@ module CiResults
     end
   end
 
+  # "Post ..." steps are the runner's cleanup, not CI.
   def failed_jobs(jobs)
     jobs.reject { |j| [nil, "success", "skipped"].include?(j["conclusion"]) }.map do |j|
       names = ->(c) { (j["steps"] || []).select { |s| s["conclusion"] == c }.map { |s| s["name"] } }
-      { "id" => j["id"], "name" => j["name"], "failed" => names.call("failure"), "skipped" => names.call("skipped") }
+      { "id" => j["id"], "name" => j["name"], "failed" => names.call("failure"), "skipped" => names.call("skipped").grep_v(/\APost /) }
     end
   end
 
