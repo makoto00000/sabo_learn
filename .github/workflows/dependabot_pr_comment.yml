@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # CI results and logs
   pull-requests: write
 
 concurrency:
@@ -37,7 +38,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 16
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
       REPO: ${{ github.repository }}
@@ -79,7 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .pr-context
-          gh pr view "$PR_NUMBER" --json title,body,files > .pr-context/pr.json
+          gh pr view "$PR_NUMBER" --json title,body,files,headRefOid > .pr-context/pr.json
           gh pr diff "$PR_NUMBER" > .pr-context/diff.patch
 
       - uses: ruby/setup-ruby@v1
@@ -104,16 +105,25 @@ jobs:
             echo "The same updates were already investigated; skipping Claude."
           fi
 
-      # Claude has no network and cannot see CI, so the workflow gathers both for it.
-      - name: Collect release notes and the CI list
+      # Claude has no network, so the workflow gathers the release notes and the CI results for it.
+      - name: Collect release notes
         id: context
         if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ruby .github/harness/pr_context.rb release-notes .pr-context/release-notes < .pr-context/pr.json
-          ruby .github/harness/pr_context.rb ci .github/workflows develop < .pr-context/pr.json > .pr-context/ci.md
           ls .pr-context/release-notes
+
+      # CI starts together with this workflow and takes about 100 seconds.
+      - name: Wait for CI and collect its results
+        id: ci
+        if: steps.check.outputs.skip != 'true'
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_WAIT_SECONDS: "300"
+        run: ruby .github/harness/ci_results.rb .github/workflows develop "$REPO" .pr-context < .pr-context/pr.json
 
       - name: Load prompt and schema
         id: cfg
@@ -152,7 +162,7 @@ jobs:
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           KEY: ${{ steps.check.outputs.key }}
-        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" > body.md
+        run: printf '%s' "$STRUCTURED" | ruby .github/harness/dependabot_comment.rb render "$RUN_URL" "$KEY" .pr-context/ci-results.json > body.md
 
       - name: Create or update the comment
         if: steps.check.outputs.skip != 'true'
