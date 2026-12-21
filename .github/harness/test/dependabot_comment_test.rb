@@ -220,4 +220,19 @@ class DependabotCommentTest < Minitest::Test
     other = { "question" => "dotenv 18のログ出力をどうするか", "options" => ["quietにする", "そのまま"] }
     assert_includes decisions({ "decisions" => [other], "dependencies" => [dependency("dotenv", false)] }), "dotenv 18のログ出力"
   end
+
+  def automerge_section(body) = body[/## 自動マージの条件\n(.*?)\n\n/m, 1]
+
+  def test_automerge_section_lists_what_stops_it
+    assert_equal "満たさない（判定だけで、マージはしない）\n- majorの更新を含む\n- 画面で確かめることが1件ある",
+                 automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: ["majorの更新を含む", "画面で確かめることが1件ある"]))
+  end
+
+  def test_automerge_section_when_every_condition_is_met
+    assert_equal "満たす（判定だけで、マージはしない）", automerge_section(DependabotComment.render(DATA, run_url: "u", automerge: []))
+  end
+
+  def test_no_automerge_section_without_a_verdict
+    refute_includes DependabotComment.render(DATA, run_url: "u"), "自動マージ"
+  end
 end
