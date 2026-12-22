@@ -137,6 +137,15 @@ class IssuePlanTest < Minitest::Test
     refute_includes jobs.to_s, "structured_output"
   end
 
+  # 2026-12-22: the first trial failed in Claude's step, and the run was still green.
+  def test_a_failed_claude_step_fails_the_job_after_the_comment_is_made
+    names = jobs["plan"]["steps"].map { |s| s["name"] }
+    last = jobs["plan"]["steps"].last
+    assert_equal "steps.claude.outcome == 'failure'", last["if"]
+    assert_includes last["run"], "exit 1"
+    assert_operator names.index("Render the comment"), :<, names.size - 1
+  end
+
   def test_only_the_label_starts_it
     assert_equal ["labeled"], wf[true]["issues"]["types"]
     assert_includes jobs["check"]["if"], "github.event.label.name == 'ai-implement'"

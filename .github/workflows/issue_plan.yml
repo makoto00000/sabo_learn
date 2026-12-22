@@ -133,9 +133,15 @@ jobs:
         if: always()
         run: |
           ruby .github/harness/issue_plan.rb render "$RUNNER_TEMP/claude-execution-output.json" "$RUN_URL" > "$RUNNER_TEMP/comment.md"
-          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/comment.md"
           delim="EOF_$(openssl rand -hex 8)"
           { echo "comment<<$delim"; cat "$RUNNER_TEMP/comment.md"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
+      - name: Fail the job when Claude failed
+        if: steps.claude.outcome == 'failure'
+        run: |
+          echo "::error::Claude step failed"
+          exit 1
 
   report:
     needs: [check, plan]
