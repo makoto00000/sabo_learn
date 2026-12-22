@@ -264,4 +264,8 @@ jobs:
         if: steps.verdict.outputs.merge == 'true' && (github.event_name == 'pull_request' || inputs.merge)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr merge "$PR_NUMBER" -R "$REPO" --merge --match-head-commit "$HEAD_SHA"
+        # Dependabot's body is long, so it is not used as the commit message (CLAUDE.md).
+        run: |
+          gh pr merge "$PR_NUMBER" -R "$REPO" --squash --match-head-commit "$HEAD_SHA" \
+            --subject "$(jq -r .title .pr-context/pr.json) (#$PR_NUMBER)" \
+            --body "Dependabotの更新。自動マージの条件を満たしたので、workflowがマージした。調査の結果はPRのコメントにある。"
