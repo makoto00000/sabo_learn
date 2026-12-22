@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "kind", "questions", "done_when", "files", "not_doing", "mentions_vulnerability"],
+  "properties": {
+    "summary": { "type": "string", "description": "何を、どう直すか。1〜3文" },
+    "kind": { "type": "string", "enum": ["不具合の修正", "動作を変えない整理", "機能の追加"] },
+    "questions": {
+      "type": "array",
+      "description": "人が決めないと進めないこと。なければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "why"],
+        "properties": {
+          "question": { "type": "string", "description": "何を決めてほしいか。選べる答えがあれば並べる" },
+          "why": { "type": "string", "description": "答えによって、直し方がどう変わるか" }
+        }
+      }
+    },
+    "done_when": { "type": "array", "items": { "type": "string" }, "description": "何がどうなれば終わりか。確かめられる形で書く" },
+    "files": { "type": "array", "items": { "type": "string" }, "description": "変えるファイルの、リポジトリの中の相対パス" },
+    "not_doing": { "type": "array", "items": { "type": "string" }, "description": "近くにあるが、今回は変えないこと" },
+    "mentions_vulnerability": {
+      "type": "string",
+      "enum": ["はい", "いいえ", "分からない"],
+      "description": "上のどこかに、まだ直っていない脆弱性の内容を書いたか"
+    }
+  }
+}
