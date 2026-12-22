@@ -247,7 +247,8 @@ class DependabotWorkflowTest < Minitest::Test
 
   def test_the_merge_job_has_no_claude_and_no_other_actions
     uses = merge.fetch("steps").filter_map { |s| s["uses"] }
-    assert_equal ["actions/checkout@v4"], uses
+    # Any version: Dependabot updates it, and the tests must not fail for that alone.
+    assert_equal ["actions/checkout"], uses.map { |u| u[/\A[^@]+(?=@v\d+\z)/] }
     refute_includes merge.to_s, "CLAUDE_CODE_OAUTH_TOKEN"
     assert_equal({ "contents" => "write", "actions" => "read", "pull-requests" => "write" }, merge.fetch("permissions"))
   end
