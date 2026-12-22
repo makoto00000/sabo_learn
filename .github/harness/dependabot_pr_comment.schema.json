@@ -138,7 +138,8 @@
         "required": [
           "where",
           "action",
-          "expected"
+          "expected",
+          "e2e"
         ],
         "properties": {
           "where": {
@@ -152,6 +153,10 @@
           "expected": {
             "type": "string",
             "description": "更新の影響がなければ、どう見えるか"
+          },
+          "e2e": {
+            "type": "string",
+            "description": "この操作と結果の両方を確かめているE2Eの名前。なければ「なし」"
           }
         }
       }

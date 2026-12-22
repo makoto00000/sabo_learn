@@ -7,6 +7,8 @@ on:
       - ".github/harness/**"
       - ".github/workflows/harness_test.yml"
       - ".github/workflows/dependabot_pr_comment.yml"
+      - ".github/workflows/e2e_test.yml"
+      - "frontend/app/e2e/**"
 
 permissions:
   contents: read
