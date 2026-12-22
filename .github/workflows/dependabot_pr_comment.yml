@@ -72,7 +72,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Empty means the default: the merge commit of the PR that triggered the run.
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr_number) || '' }}
@@ -219,7 +219,7 @@ jobs:
       HEAD_SHA: ${{ needs.comment.outputs.head }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # A manual run uses the harness of the branch it was started from.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.base.ref }}
