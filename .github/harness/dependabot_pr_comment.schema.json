@@ -139,7 +139,8 @@
           "where",
           "action",
           "expected",
-          "e2e"
+          "e2e",
+          "gap"
         ],
         "properties": {
           "where": {
@@ -157,6 +158,10 @@
           "e2e": {
             "type": "string",
             "description": "この操作と結果の両方を確かめているE2Eの名前。なければ「なし」"
+          },
+          "gap": {
+            "type": "string",
+            "description": "actionとexpectedのうち、選んだE2Eのコードが確かめていないこと。全部確かめていれば「なし」"
           }
         }
       }

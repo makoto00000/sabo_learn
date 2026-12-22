@@ -194,7 +194,7 @@ class DependabotWorkflowTest < Minitest::Test
     assert_empty %w[decisions screen_checks unverified] - schema.fetch("required")
     assert_equal %w[options question], props.dig("decisions", "items", "required").sort
     assert_equal 2, props.dig("decisions", "items", "properties", "options", "minItems")
-    assert_equal %w[action e2e expected where], props.dig("screen_checks", "items", "required").sort
+    assert_equal %w[action e2e expected gap where], props.dig("screen_checks", "items", "required").sort
     assert_equal "string", props.dig("unverified", "items", "type")
   end
 
