@@ -315,8 +315,8 @@ class DependabotCommentTest < Minitest::Test
 
   # 2026-12-22: checks that an E2E test covers are listed apart from the ones a person has to do.
   E2E = ["LP: スクロールする"].freeze
-  CHECKS = [{ "where" => "LP", "action" => "リンクを押す", "expected" => "スクロールする", "e2e" => "LP: スクロールする" },
-            { "where" => "ログイン画面", "action" => "Googleで入る", "expected" => "ホームに移る", "e2e" => "なし" }].freeze
+  CHECKS = [{ "where" => "LP", "action" => "リンクを押す", "expected" => "スクロールする", "e2e" => "LP: スクロールする", "gap" => "なし" },
+            { "where" => "ログイン画面", "action" => "Googleで入る", "expected" => "ホームに移る", "e2e" => "なし", "gap" => "すべて" }].freeze
 
   def with_checks(checks = CHECKS, **opt) = DependabotComment.render(DATA.merge("decisions" => [], "screen_checks" => checks), run_url: "u", key: "abc123", e2e: E2E, **opt)
 
@@ -330,6 +330,14 @@ class DependabotCommentTest < Minitest::Test
   def test_a_check_naming_an_e2e_that_does_not_exist_stays_with_people
     assert_equal [0, 1, 0], left(with_checks([CHECKS[0].merge("e2e" => "LP: ない")]))
     assert_equal [0, 1, 0], left(with_checks([CHECKS[0].reject { |k, _| k == "e2e" }]))
+  end
+
+  # 2026-12-22: on #154 Claude gave a check about looks to an E2E test that does not look at them.
+  def test_what_the_e2e_does_not_check_stays_with_people
+    body = with_checks([CHECKS[0].merge("gap" => "見た目が崩れていないこと")])
+    assert_includes body, "## 画面で確かめること\n- LP: 見た目が崩れていないこと（ほかはE2E「LP: スクロールする」が確かめる）\n\n"
+    assert_equal [0, 1, 0], left(body)
+    assert_equal [0, 1, 0], left(with_checks([CHECKS[0].reject { |k, _| k == "gap" }])), "no answer about the gap"
   end
 
   def test_no_e2e_section_when_nothing_is_covered

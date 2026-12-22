@@ -47,7 +47,7 @@ module DependabotComment
       #{bullets(decisions(data, updates).map { |d| [d.fetch("question"), *d.fetch("options").map { |o| "  - #{o}" }].join("\n") })}
 
       ## 画面で確かめること
-      #{bullets(screens.map { |c| check_line(c) })}
+      #{bullets(screens.map { |c| person_line(c) })}
 
       #{covered_section(covered)}## AIが確かめられなかったこと
       #{bullets(data.fetch("unverified"))}
@@ -117,10 +117,19 @@ module DependabotComment
     "## 自動マージの条件\n#{[verdict, *reasons.map { |r| "- #{r}" }].join("\n")}\n\n"
   end
 
-  # Returns [checks an existing E2E test covers, checks left to people].
-  def split_checks(data, e2e) = data.fetch("screen_checks").partition { |c| e2e.include?(c["e2e"]) }
+  # Returns [checks an existing E2E test covers fully, checks left to people].
+  def split_checks(data, e2e)
+    data.fetch("screen_checks").map { |c| e2e.include?(c["e2e"]) ? c : c.except("e2e") }
+      .partition { |c| c["e2e"] && c["gap"] == E2eCatalog::NONE }
+  end
 
   def check_line(check) = "#{check.fetch("where")}: #{check.fetch("action")} → #{check.fetch("expected")}"
+
+  def person_line(check)
+    return check_line(check) unless check["e2e"] && check["gap"]
+
+    "#{check.fetch("where")}: #{check["gap"]}（ほかはE2E「#{check["e2e"]}」が確かめる）"
+  end
 
   # Claude chose the test, so the comment names it for people to check the match.
   def covered_section(checks)
