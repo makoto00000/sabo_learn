@@ -262,7 +262,7 @@ export default function Lp() {
               <div className={styles.cardTitle}>作業時間をポイント化</div>
               <Image
                 className={styles.cardImage}
-                src="/lp/feature_card1.png"
+                src="/lp/feature_card3.png"
                 width={300}
                 height={189}
                 sizes="100vw"
