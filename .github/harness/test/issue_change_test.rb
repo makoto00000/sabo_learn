@@ -208,6 +208,30 @@ class IssueChangeTest < Minitest::Test
     assert_equal({ "contents" => "read" }, wf("issue_attempt")["permissions"])
   end
 
+  # Runs the script of the report job with a gh that only records what it is given.
+  def report(env)
+    script = wf("issue_plan")["jobs"]["report"]["steps"].last["run"]
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/gh", "#!/bin/sh\necho \"$@\" >> calls\n")
+      File.chmod(0o755, "#{dir}/gh")
+      empty = %w[REFUSED COMMENT PLAN URL FAILED].to_h { |k| [k, ""] }
+      base = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "RUN_URL" => "RUN", "REPO" => "o/r", "ISSUE_NUMBER" => "157" }
+      out, status = Open3.capture2e(base.merge(empty, env), "bash", "-e", "-c", script, chdir: dir)
+      assert status.success?, out
+      assert_includes File.read("#{dir}/calls"), "-X DELETE repos/o/r/issues/157/labels/ai-implement"
+      File.read("#{dir}/body.md")
+    end
+  end
+
+  def test_the_report_says_how_it_ended
+    assert_includes report("REFUSED" => "a\nb"), "- a\n- b"
+    assert_equal "質問\n", report("COMMENT" => "質問")
+    assert_match(/PRを作った: URL.*Approve workflows to run/m, report("COMMENT" => "計画", "PLAN" => "{}", "URL" => "URL"))
+    assert_match(/3回直したが.*jest.*計画/m, report("COMMENT" => "計画", "PLAN" => "{}", "FAILED" => "jest"))
+    assert_match(/途中で止まった.*RUN.*計画/m, report("COMMENT" => "計画", "PLAN" => "{}"))
+    assert_match(/調査が途中で止まった/, report({}))
+  end
+
   def test_three_attempts_at_most
     jobs = wf("issue_plan")["jobs"]
     assert_equal %w[attempt_1 attempt_2 attempt_3], jobs.select { |_, j| j["uses"] }.keys
