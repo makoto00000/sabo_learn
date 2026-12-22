@@ -1,13 +1,17 @@
-name: Issue Plan
-run-name: "Issue Plan #${{ github.event.issue.number || inputs.issue_number }}"
+name: Issue to PR
+run-name: "Issue to PR #${{ github.event.issue.number || inputs.issue_number }}"
 
-# When a person puts the ai-implement label on an issue, Claude investigates it with read-only tools.
-# A script decides whether it can go on, and comments the questions or the plan on the issue.
-# It does not change any code yet. To run it again, edit the issue and put the label on again.
+# When a person puts the ai-implement label on an issue:
+#   check      a script refuses issues it must not work on
+#   plan       Claude investigates with read-only tools; it ends here with a comment when something is left to decide
+#   attempt_N  Claude changes files, then scripts check the change (issue_attempt.yml); three times at most
+#   open_pr    a script inspects the change again and opens the pull request; a person merges it
+#   report     comments on the issue and takes the label off
+# To run it again, edit the issue and put the label on again.
 #
-# To try a changed harness without commenting, see the result in the summary of the run:
+# To try a changed harness without a comment or a pull request:
 #   gh workflow run issue_plan.yml --ref <branch> -f issue_number=157
-# Add -f post=true to comment.
+# Add -f post=true to comment and open the pull request. Logs are public: try unknown issues locally first.
 
 on:
   issues:
@@ -19,7 +23,7 @@ on:
         required: true
         type: string
       post:
-        description: Comment on the issue
+        description: Comment on the issue and open the pull request
         type: boolean
         default: false
 
@@ -28,7 +32,7 @@ permissions:
 
 concurrency:
   # The label is part of the group: another label must not wait for or replace a run.
-  group: issue-plan-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event.label.name }}
+  group: issue-plan-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event.label.name || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -88,6 +92,7 @@ jobs:
       contents: read
     outputs:
       comment: ${{ steps.render.outputs.comment }}
+      plan: ${{ steps.render.outputs.plan }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,6 +126,7 @@ jobs:
           prompt: ${{ steps.cfg.outputs.prompt }}
           settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
           claude_args: >-
+            --model claude-sonnet-5-5
             --permission-mode default
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
             --max-turns 50
@@ -128,6 +134,7 @@ jobs:
 
       # Logs are public, and a step's env is printed there. So the raw result is read from the file,
       # and only the comment, which leaves out anything that may describe a vulnerability, goes on.
+      # The plan itself goes on only when all of it may be shown.
       - name: Render the comment
         id: render
         if: always()
@@ -136,6 +143,7 @@ jobs:
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/comment.md"
           delim="EOF_$(openssl rand -hex 8)"
           { echo "comment<<$delim"; cat "$RUNNER_TEMP/comment.md"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+          echo "plan=$(ruby .github/harness/issue_plan.rb go "$RUNNER_TEMP/claude-execution-output.json")" >> "$GITHUB_OUTPUT"
 
       - name: Fail the job when Claude failed
         if: steps.claude.outcome == 'failure'
@@ -143,8 +151,104 @@ jobs:
           echo "::error::Claude step failed"
           exit 1
 
-  report:
+  attempt_1:
     needs: [check, plan]
+    if: needs.plan.outputs.plan != ''
+    uses: ./.github/workflows/issue_attempt.yml
+    with:
+      number: 1
+      before: 0
+      issue: ${{ needs.check.outputs.issue }}
+      plan: ${{ needs.plan.outputs.plan }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  attempt_2:
+    needs: [check, plan, attempt_1]
+    if: needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true'
+    uses: ./.github/workflows/issue_attempt.yml
+    with:
+      number: 2
+      before: 1
+      issue: ${{ needs.check.outputs.issue }}
+      plan: ${{ needs.plan.outputs.plan }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  attempt_3:
+    needs: [check, plan, attempt_2]
+    if: needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true'
+    uses: ./.github/workflows/issue_attempt.yml
+    with:
+      number: 3
+      before: 2
+      issue: ${{ needs.check.outputs.issue }}
+      plan: ${{ needs.plan.outputs.plan }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # No Claude and no code from the change runs here.
+  open_pr:
+    needs: [plan, attempt_1, attempt_2, attempt_3]
+    if: >-
+      !cancelled() && (needs.attempt_1.outputs.passed == 'true' || needs.attempt_2.outputs.passed == 'true' || needs.attempt_3.outputs.passed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      url: ${{ steps.open.outputs.url }}
+    env:
+      ATTEMPT: ${{ needs.attempt_1.outputs.passed == 'true' && 1 || needs.attempt_2.outputs.passed == 'true' && 2 || 3 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: change-of-attempt-${{ env.ATTEMPT }}
+          path: ${{ runner.temp }}/in
+
+      - name: Inspect the change again
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          set -o pipefail
+          printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          cp -R .github/harness "$RUNNER_TEMP/harness"
+          git apply --index "$RUNNER_TEMP/in/change.patch"
+          problems=$(ruby "$RUNNER_TEMP/harness/issue_change.rb" inspect "$RUNNER_TEMP/plan.json")
+          if [ -n "$problems" ]; then echo "::error::The change does not pass the inspection"; echo "$problems"; exit 1; fi
+          ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/in/shown.json" "$ATTEMPT" > "$RUNNER_TEMP/body.md"
+          { cat "$RUNNER_TEMP/body.md"; printf '\n```diff\n'; git diff --cached; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The branch of an earlier try is replaced; the check job made sure that no pull request is open on it.
+      - name: Open the pull request
+        id: open
+        if: github.event_name == 'issues' || inputs.post
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="ai/issue-$ISSUE_NUMBER"
+          title=$(gh api "repos/$REPO/issues/$ISSUE_NUMBER" --jq .title)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet -c "$branch"
+          git commit --quiet -m "AI: issue #$ISSUE_NUMBER" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+          # shellcheck disable=SC2016
+          git -c credential.helper= -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push --quiet --force origin "$branch"
+          url=$(gh pr create -R "$REPO" --base develop --head "$branch" --title "AI: $title" --body-file "$RUNNER_TEMP/body.md")
+          echo "url=$url" | tee -a "$GITHUB_OUTPUT"
+
+  report:
+    needs: [check, plan, attempt_1, attempt_2, attempt_3, open_pr]
     if: >-
       always() && needs.check.result != 'skipped' && (github.event_name == 'issues' || inputs.post)
     runs-on: ubuntu-latest
@@ -157,9 +261,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REFUSED: ${{ needs.check.outputs.refused }}
           COMMENT: ${{ needs.plan.outputs.comment }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          URL: ${{ needs.open_pr.outputs.url }}
+          FAILED: ${{ needs.attempt_3.outputs.failed }}
         run: |
           if [ -n "$REFUSED" ]; then
             printf 'このissueは、AIに直させる条件を満たさない。\n\n%s\n' "$(printf '%s\n' "$REFUSED" | sed 's/^/- /')" > body.md
+          elif [ -n "$URL" ]; then
+            printf 'PRを作った: %s\n\nCIは承認待ちになる。PRの画面で「Approve workflows to run」を押すと動く。マージするかは、差分を見て決める。\n' "$URL" > body.md
+          elif [ -n "$PLAN" ] && [ -n "$FAILED" ]; then
+            printf '3回直したが、検査に通らなかったので、PRは作っていない。最後に落ちた検査: %s\n\n実行ログ: %s\n\n%s\n' "$FAILED" "$RUN_URL" "$COMMENT" > body.md
+          elif [ -n "$PLAN" ]; then
+            printf '計画のあと、途中で止まった。PRは作っていない。\n\n実行ログ: %s\n\n%s\n' "$RUN_URL" "$COMMENT" > body.md
           elif [ -n "$COMMENT" ]; then
             printf '%s\n' "$COMMENT" > body.md
           else
