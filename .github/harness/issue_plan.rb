@@ -13,6 +13,8 @@ module IssuePlan
   FEATURE = "機能の追加".freeze
   # What decides pass or fail, or what the tests cannot judge.
   OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|Gemfile(\.lock)?|\.rubocop[^/]*|\.rspec|(rails|spec)_helper\.rb|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.config\.[a-z]+)\z|\Abackend/db/}
+  # Plans that change these often describe what is weak today. Claude's answer alone can miss it.
+  SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|(application|users)_controller|models/user\.rb|routes\.rb|\Asocket-server/}i
 
   module_function
 
@@ -43,6 +45,11 @@ module IssuePlan
     path.start_with?("/", "..") || path.match?(OFF_LIMITS)
   end
 
+  # Only three clear noes, on a plan that stays away from login, may be shown to everyone.
+  def showable?(plan)
+    plan["weak_points"].values.all?("いいえ") && plan["files"].none? { |f| f.match?(SENSITIVE) }
+  end
+
   # Why it cannot go on, apart from the questions.
   def stops(plan)
     files = plan["files"]
@@ -57,9 +64,8 @@ module IssuePlan
   def render(plan, run_url, exists)
     return "AIの調査に失敗した。もう一度 `#{LABEL}` を付けると、やり直す。\n\n実行ログ: #{run_url}\n" if plan.nil?
 
-    # This comment is public, so only a clear "no" lets the text out.
-    unless plan["mentions_vulnerability"] == "いいえ"
-      return "調査の結果に、直っていない脆弱性の内容が含まれるおそれがあるため、ここには載せない。手元のClaude Codeで進める。\n"
+    unless showable?(plan)
+      return "ログインや権限、秘密の値に関わる可能性があるので、調査の結果を公開のコメントには載せない。手元のClaude Codeで進める。\n"
     end
 
     stops = stops(plan)
@@ -71,7 +77,8 @@ module IssuePlan
     parts = [head]
     unless questions.empty?
       asked = questions.map { |q| "#{q["question"]}（#{q["why"]}）" }
-      parts << "## 決めてほしいこと\n\n#{list(asked)}\n\nこのissueの本文に答えを書き足して、もう一度 `#{LABEL}` を付ける。コメントに書いた答えは、AIに渡らない。"
+      parts << "## 決めてほしいこと\n\n#{list(asked)}"
+      parts << "このissueの本文に答えを書き足して、もう一度 `#{LABEL}` を付ける。コメントに書いた答えは、AIに渡らない。" if stops.empty?
     end
     files = plan["files"].map { |f| "#{code(f)}#{"（新しいファイル）" unless exists.call(f)}" }
     parts << "## 計画\n\n#{text(plan["summary"])}\n\n種類: #{plan["kind"]}"
