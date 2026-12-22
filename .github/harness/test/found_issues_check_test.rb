@@ -44,6 +44,13 @@ class FoundIssuesCheckTest < Minitest::Test
     assert_nil error(template.sub(/^見つけた別の問題:.*$/, "見つけた別の問題: なし"))
   end
 
+  # The body becomes the commit message, and an HTML comment would stay in it.
+  def test_the_template_asks_why_first_and_has_no_comments
+    template = File.read(File.join(ROOT, ".github/pull_request_template.md"))
+    assert template.start_with?("## なぜ")
+    refute_includes template, "<!--"
+  end
+
   # It is skipped on Dependabot's pull requests, and says nothing about the code.
   def test_the_auto_merge_verdict_does_not_count_this_check
     assert_includes CiResults::NOT_CI, "found_issues_check.yml"

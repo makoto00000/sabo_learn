@@ -3,6 +3,7 @@
 #   issue_change.rb areas                        frontend=true|false and backend=true|false for the staged change
 #   issue_change.rb tests DIR                    staged test files under DIR, relative to it
 #   issue_change.rb shown EXECUTION.json         Claude's answers, without text that may not be public
+#   issue_change.rb title PLAN.json                            the pull request title
 #   issue_change.rb body NUMBER PLAN.json SHOWN.json ATTEMPT   the pull request body
 require "json"
 require "open3"
@@ -15,6 +16,8 @@ module IssueChange
   SKIPPED = /\b(?:it|test|describe|context)\.(?:skip|only|todo)\b|\b[xf](?:it|test|describe|context|specify)\b|^\s*(?:skip|pending)\b|\bskip:|\bpending:/
   CASES = /^\s*(?:it|test|specify)\b/
   CHECKS = /\bexpect\b|\bis_expected\b/
+
+  TYPES = { "不具合の修正" => "fix", "動作を変えない整理" => "refactor" }.freeze
 
   module_function
 
@@ -80,8 +83,11 @@ module IssueChange
   def line(text) = IssuePlan.text(text).gsub(/\s*\n\s*/, " ").gsub(/#(?=\d)/, "#\u200B")
   def list(items) = items.map { |i| "- #{line(i)}" }.join("\n")
 
+  # The title and the body become the commit message (CLAUDE.md).
+  def pr_title(plan) = "#{TYPES.fetch(plan["kind"])}: #{line(plan["title"])}"
+
   def pr_body(number, plan, shown, attempt)
-    parts = ["issue ##{number} をAIが直した。マージするかは、人が差分を見て決める。\n\nCloses ##{number}",
+    parts = ["## なぜ\n\n#{line(plan["problem"])}\n\nissue ##{number} をAIが直した。マージするかは、人が差分を見て決める。\n\nCloses ##{number}",
              "## 変更したこと\n\n#{line(shown["summary"] || plan["summary"])}\n\n種類: #{plan["kind"]}",
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
     parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
@@ -110,7 +116,8 @@ if $PROGRAM_NAME == __FILE__
   when "shown"
     text = File.file?(args.fetch(0)) ? File.read(args[0], encoding: "UTF-8") : ""
     puts JSON.generate(IssueChange.shown(IssuePlan.structured(text)))
+  when "title" then puts IssueChange.pr_title(json.(args.fetch(0)))
   when "body" then print IssueChange.pr_body(Integer(args.fetch(0)), json.(args.fetch(1)), json.(args.fetch(2)), Integer(args.fetch(3)))
-  else abort "usage: issue_change.rb inspect|areas|tests|shown|body"
+  else abort "usage: issue_change.rb inspect|areas|tests|shown|title|body"
   end
 end

@@ -88,7 +88,7 @@ module IssuePlan
       parts << "このissueの本文に答えを書き足して、もう一度 `#{LABEL}` を付ける。コメントに書いた答えは、AIに渡らない。" if stops.empty?
     end
     files = plan["files"].map { |f| "#{code(f)}#{"（新しいファイル）" unless exists.call(f)}" }
-    parts << "## 計画\n\n#{text(plan["summary"])}\n\n種類: #{plan["kind"]}"
+    parts << "## 計画\n\n#{text(plan["summary"])}\n\n種類: #{plan["kind"]}\n\nなぜ: #{text(plan["problem"])}"
     parts << "### 終わりの条件\n\n#{list(plan["done_when"])}" unless plan["done_when"].empty?
     parts << "### 変えるファイル\n\n#{list(files, raw: true)}" unless files.empty?
     parts << "### 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
