@@ -1,0 +1,169 @@
+name: Issue Plan
+run-name: "Issue Plan #${{ github.event.issue.number || inputs.issue_number }}"
+
+# When a person puts the ai-implement label on an issue, Claude investigates it with read-only tools.
+# A script decides whether it can go on, and comments the questions or the plan on the issue.
+# It does not change any code yet. To run it again, edit the issue and put the label on again.
+#
+# To try a changed harness without commenting, see the result in the summary of the run:
+#   gh workflow run issue_plan.yml --ref <branch> -f issue_number=157
+# Add -f post=true to comment.
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Number of an open issue
+        required: true
+        type: string
+      post:
+        description: Comment on the issue
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # The label is part of the group: another label must not wait for or replace a run.
+  group: issue-plan-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+env:
+  ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ai-implement'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      refused: ${{ steps.check.outputs.refused }}
+      issue: ${{ steps.check.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      # The text is taken from the event, so an edit after the label is not used.
+      - name: Check the issue
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = "issues" ]; then
+            jq .issue "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/issue.json"
+          else
+            [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::issue_number must be a number"; exit 1; }
+            gh api "repos/$REPO/issues/$ISSUE_NUMBER" > "$RUNNER_TEMP/issue.json"
+          fi
+          gh pr list -R "$REPO" --state open --limit 200 --json headRefName,isCrossRepository > "$RUNNER_TEMP/prs.json"
+          refused=$(ruby .github/harness/issue_plan.rb check "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/prs.json" "$OWNER")
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "refused<<$delim"; echo "$refused"; echo "$delim"
+            echo "issue<<$delim"; ruby .github/harness/issue_plan.rb text "$RUNNER_TEMP/issue.json"; echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: check
+    if: needs.check.outputs.refused == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      comment: ${{ steps.render.outputs.comment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - name: Load the issue, prompt and schema
+        id: cfg
+        env:
+          ISSUE: ${{ needs.check.outputs.issue }}
+        run: |
+          mkdir -p .issue
+          printf '%s\n' "$ISSUE" > .issue/issue.md
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "prompt<<$delim"; cat .github/harness/issue_plan.prompt.md; echo "$delim"
+            echo "schema=$(jq -c . .github/harness/issue_plan.schema.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Investigate with Claude
+        id: claude
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: ${{ steps.cfg.outputs.prompt }}
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
+          claude_args: >-
+            --permission-mode default
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+            --max-turns 50
+            --json-schema '${{ steps.cfg.outputs.schema }}'
+
+      # Logs are public, and a step's env is printed there. So the raw result is read from the file,
+      # and only the comment, which leaves out anything that may describe a vulnerability, goes on.
+      - name: Render the comment
+        id: render
+        if: always()
+        run: |
+          ruby .github/harness/issue_plan.rb render "$RUNNER_TEMP/claude-execution-output.json" "$RUN_URL" > "$RUNNER_TEMP/comment.md"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/comment.md"
+          delim="EOF_$(openssl rand -hex 8)"
+          { echo "comment<<$delim"; cat "$RUNNER_TEMP/comment.md"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
+      - name: Fail the job when Claude failed
+        if: steps.claude.outcome == 'failure'
+        run: |
+          echo "::error::Claude step failed"
+          exit 1
+
+  report:
+    needs: [check, plan]
+    if: >-
+      always() && needs.check.result != 'skipped' && (github.event_name == 'issues' || inputs.post)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Comment and take the label off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFUSED: ${{ needs.check.outputs.refused }}
+          COMMENT: ${{ needs.plan.outputs.comment }}
+        run: |
+          if [ -n "$REFUSED" ]; then
+            printf 'このissueは、AIに直させる条件を満たさない。\n\n%s\n' "$(printf '%s\n' "$REFUSED" | sed 's/^/- /')" > body.md
+          elif [ -n "$COMMENT" ]; then
+            printf '%s\n' "$COMMENT" > body.md
+          else
+            printf '調査が途中で止まった。\n\n実行ログ: %s\n' "$RUN_URL" > body.md
+          fi
+          gh api -X POST "repos/$REPO/issues/$ISSUE_NUMBER/comments" -F body=@body.md --jq .html_url
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE_NUMBER/labels/ai-implement" > /dev/null || echo "The label was already off"
