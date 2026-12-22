@@ -8,7 +8,7 @@ class Api::V1::GoogleController < ApplicationController
       token = create_token(@user.id)
       render_user_include_token(@user, token, :ok)
     else
-      render json: { error: 'ログインに失敗しました' }, status: :unprocessable_entity
+      render json: { error: 'ログインに失敗しました' }, status: :unprocessable_content
     end
   rescue StandardError => e
     render json: { error: e.message }, status: :internal_server_error

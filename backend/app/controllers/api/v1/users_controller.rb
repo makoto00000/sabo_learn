@@ -8,7 +8,7 @@ class Api::V1::UsersController < ApplicationController
       token = create_token(@user.id)
       render_user_include_token(@user, token, :created)
     else
-      render json: { errors: { body: @user.errors } }, status: :unprocessable_entity
+      render json: { errors: { body: @user.errors } }, status: :unprocessable_content
     end
   end
 
@@ -26,7 +26,7 @@ class Api::V1::UsersController < ApplicationController
                                                  playlist: @current_user.playlist.musics.sort_by { |music| music_order.index(music.id) }
                                                })}
     else
-      render json: { errors: { body: @current_user.errors } }, status: :unprocessable_entity
+      render json: { errors: { body: @current_user.errors } }, status: :unprocessable_content
     end
   end
 
@@ -38,7 +38,7 @@ class Api::V1::UsersController < ApplicationController
       if @current_user.update!(coin: new_coin_count)
         render json: { coin: new_coin_count, prevCoin: prev_coin_count }, status: :ok
       else
-        render json: { error: '更新に失敗しました', pending_coin: add_coin_count }, status: :unprocessable_entity
+        render json: { error: '更新に失敗しました', pending_coin: add_coin_count }, status: :unprocessable_content
       end
     else
       render json: {error: '不正なリクエスト'}, status: :bad_request
@@ -72,7 +72,7 @@ class Api::V1::UsersController < ApplicationController
       if @current_user.update!(musics: @current_user.musics, coin: @current_user.coin)
         render json: { coin: @current_user.coin, musics: @current_user.musics }, status: :ok
       else
-        render json: { error: '購入に失敗しました' }, status: :unprocessable_entity
+        render json: { error: '購入に失敗しました' }, status: :unprocessable_content
       end
     end
   rescue StandardError => e
@@ -87,7 +87,7 @@ class Api::V1::UsersController < ApplicationController
       if @current_user.update!(wallpapers: @current_user.wallpapers, coin: @current_user.coin)
         render json: { coin: @current_user.coin, wallpapers: @current_user.wallpapers }, status: :ok
       else
-        render json: { error: '購入に失敗しました' }, status: :unprocessable_entity
+        render json: { error: '購入に失敗しました' }, status: :unprocessable_content
       end
     end
   rescue StandardError => e
