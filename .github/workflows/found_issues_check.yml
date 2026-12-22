@@ -1,0 +1,40 @@
+name: Found Issues Check
+
+# Every pull request says which other problems were found on the way, or that there were none.
+# Without this, a problem that was only told in the chat is forgotten. No Claude here.
+# It does not count as CI for the auto-merge verdict (NOT_CI in .github/harness/ci_results.rb).
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [ develop ]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - name: Check the pull request body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: ruby .github/harness/found_issues_check.rb

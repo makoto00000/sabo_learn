@@ -9,7 +9,8 @@ require "fileutils"
 require_relative "pr_context"
 
 module CiResults
-  SELF_FILE = "dependabot_pr_comment.yml".freeze
+  # This workflow itself, and the check of the body, which is skipped on Dependabot's pull requests.
+  NOT_CI = %w[dependabot_pr_comment.yml found_issues_check.yml].freeze
   LABELS = { "success" => "成功", "failure" => "失敗", "cancelled" => "取り消し", "timed_out" => "時間切れ",
              "unfinished" => "まだ終わっていない", "missing" => "実行が見つからない" }.freeze
 
@@ -103,7 +104,7 @@ if $PROGRAM_NAME == __FILE__
   dir, base, repo, out = ARGV
   pr = JSON.parse($stdin.read)
   workflows = Dir[File.join(dir, "*.y{a,}ml")].sort.to_h { |f| [File.basename(f), YAML.safe_load(File.read(f), aliases: true)] }
-  workflows.delete(CiResults::SELF_FILE)
+  workflows.reject! { |file, _| CiResults::NOT_CI.include?(file) }
   expected = PrContext.ci_runs(workflows, pr.fetch("files", []).map { |f| f["path"] }, base: base)
 
   latest = CiResults.wait(
