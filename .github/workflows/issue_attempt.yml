@@ -102,7 +102,7 @@ jobs:
             printf '# 変更の検査に落ちた\n\n%s\n' "$problems" | tee "$RUNNER_TEMP/out/inspect.md"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: change-of-attempt-${{ inputs.number }}
           path: ${{ runner.temp }}/out
@@ -153,7 +153,7 @@ jobs:
           check_tests_fail_before_the_fix npx jest
           finish
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.checks.outputs.failed != ''
         with:
           name: frontend-of-attempt-${{ inputs.number }}
@@ -213,7 +213,7 @@ jobs:
           check_tests_fail_before_the_fix bundle exec rspec
           finish
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.checks.outputs.failed != ''
         with:
           name: backend-of-attempt-${{ inputs.number }}
