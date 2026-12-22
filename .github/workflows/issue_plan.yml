@@ -53,7 +53,7 @@ jobs:
       refused: ${{ steps.check.outputs.refused }}
       issue: ${{ steps.check.outputs.issue }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -94,7 +94,7 @@ jobs:
       comment: ${{ steps.render.outputs.comment }}
       plan: ${{ steps.render.outputs.plan }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -202,7 +202,7 @@ jobs:
     env:
       ATTEMPT: ${{ needs.attempt_1.outputs.passed == 'true' && 1 || needs.attempt_2.outputs.passed == 'true' && 2 || 3 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
