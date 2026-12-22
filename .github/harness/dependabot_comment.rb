@@ -128,7 +128,7 @@ module DependabotComment
   def person_line(check)
     return check_line(check) unless check["e2e"] && check["gap"]
 
-    "#{check.fetch("where")}: #{check["gap"]}（ほかはE2E「#{check["e2e"]}」が確かめる）"
+    "#{check.fetch("where")}: #{check["gap"].delete_suffix("。")}（ほかはE2E「#{check["e2e"]}」が確かめる）"
   end
 
   # Claude chose the test, so the comment names it for people to check the match.
