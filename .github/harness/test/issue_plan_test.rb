@@ -18,10 +18,10 @@ class IssuePlanTest < Minitest::Test
 
   def plan(changes = {})
     { "summary" => "欄を消す", "kind" => "動作を変えない整理", "questions" => [], "done_when" => ["欄がない"],
-      "files" => ["README.md"], "not_doing" => ["signup"], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
+      "files" => ["frontend/app/a.tsx"], "not_doing" => ["signup"], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
   end
 
-  def render(changes = {}) = IssuePlan.render(plan(changes), "https://run", ->(f) { f == "README.md" })
+  def render(changes = {}) = IssuePlan.render(plan(changes), "https://run", ->(f) { f == "frontend/app/a.tsx" })
 
   def test_the_owners_open_issue_is_accepted
     assert_empty refusals
@@ -70,19 +70,32 @@ class IssuePlanTest < Minitest::Test
     assert_match(/機能の追加/, IssuePlan.stops(plan("kind" => "機能の追加")).join)
     refute_empty IssuePlan.stops(plan("done_when" => []))
     refute_empty IssuePlan.stops(plan("files" => []))
-    refute_empty IssuePlan.stops(plan("files" => (1..11).map { |n| "a#{n}" }))
+    refute_empty IssuePlan.stops(plan("files" => (1..11).map { |n| "backend/app/a#{n}.rb" }))
   end
 
   def test_files_that_decide_pass_or_fail_are_off_limits
     %w[.github/workflows/x.yml CLAUDE.md frontend/app/CLAUDE.md frontend/app/package.json frontend/app/package-lock.json backend/Gemfile
        backend/Gemfile.lock backend/.rubocop.yml backend/.rspec backend/spec/rails_helper.rb frontend/app/.eslintrc.json
-       frontend/app/jest.config.js frontend/app/tsconfig.json frontend/app/playwright.config.ts backend/db/migrate/1_x.rb
+       frontend/app/jest.config.js frontend/app/jest.setup.js frontend/app/tsconfig.json frontend/app/playwright.config.ts backend/db/migrate/1_x.rb
        backend/db/schema.rb ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
       refute_empty IssuePlan.stops(plan("files" => [f])), f
     end
     %w[frontend/app/src/app/login/page.tsx backend/app/models/user.rb backend/spec/models/user_spec.rb].each do |f|
       assert_empty IssuePlan.stops(plan("files" => [f])), f
     end
+  end
+
+  # Only these two have checks that can say whether a change works.
+  def test_files_without_checks_are_refused
+    %w[README.md docs/x.md docker-compose.yml frontend/Dockerfile frontend/app/e2e/lp.spec.ts].each { |f| refute_empty IssuePlan.stops(plan("files" => [f])), f }
+  end
+
+  def test_only_a_plan_without_questions_goes_on
+    assert IssuePlan.go?(plan)
+    refute IssuePlan.go?(nil)
+    refute IssuePlan.go?(plan("questions" => [{ "question" => "a", "why" => "b" }]))
+    refute IssuePlan.go?(plan("kind" => "機能の追加"))
+    refute IssuePlan.go?(plan("weak_points" => plan["weak_points"].merge("secrets" => "分からない")))
   end
 
   # The comment is public.
@@ -106,7 +119,7 @@ class IssuePlanTest < Minitest::Test
        backend/app/controllers/api/v1/google_controller.rb backend/app/controllers/api/v1/users_controller.rb backend/app/models/user.rb
        backend/app/services/google_id_token.rb backend/config/routes.rb backend/config/initializers/cors.rb
        frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js].each do |f|
-      assert_hidden("files" => ["README.md", f])
+      assert_hidden("files" => ["frontend/app/a.tsx", f])
     end
     refute_includes render("files" => ["frontend/app/src/app/login/page.tsx"]), "手元"
   end
@@ -126,8 +139,8 @@ class IssuePlanTest < Minitest::Test
   end
 
   def test_new_files_are_marked
-    assert_match(/new\.rb.*新しいファイル/, render("files" => ["new.rb"]))
-    refute_match(/README\.md.*新しいファイル/, render)
+    assert_match(/new\.rb.*新しいファイル/, render("files" => ["backend/new.rb"]))
+    refute_match(/a\.tsx.*新しいファイル/, render)
   end
 
   def test_the_result_is_read_from_the_execution_file
@@ -151,7 +164,7 @@ class IssuePlanTest < Minitest::Test
   end
 
   def test_other_jobs_have_no_claude_token
-    refute_includes jobs.reject { |k, _| k == "plan" }.to_s, "CLAUDE_CODE_OAUTH_TOKEN"
+    refute_includes jobs.reject { |k, _| k == "plan" || k.start_with?("attempt_") }.to_s, "CLAUDE_CODE_OAUTH_TOKEN"
   end
 
   # Logs of a public repository are public, and a step's env is printed there.

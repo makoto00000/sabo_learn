@@ -10,6 +10,7 @@ on:
       - ".github/workflows/e2e_test.yml"
       - ".github/workflows/found_issues_check.yml"
       - ".github/workflows/issue_plan.yml"
+      - ".github/workflows/issue_attempt.yml"
       - ".github/pull_request_template.md"
       - "frontend/app/e2e/**"
 

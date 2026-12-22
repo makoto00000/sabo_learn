@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "unverified", "found_other", "weak_points"],
+  "properties": {
+    "summary": { "type": "string", "description": "何をどう変えたか。1〜3文" },
+    "unverified": { "type": "array", "items": { "type": "string" }, "description": "確かめていないこと。なければ空" },
+    "found_other": { "type": "string", "enum": ["はい", "いいえ"], "description": "このissueとは関係のない問題に気づいたか。中身は書かない" },
+    "weak_points": {
+      "type": "object",
+      "description": "上の欄か、変えたコードのコメントに、今のコードの次のことを1か所でも書いたか",
+      "additionalProperties": false,
+      "required": ["permission", "others_data", "secrets"],
+      "properties": {
+        "permission": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "ログインや権限の確認に、足りないところや抜けがあること" },
+        "others_data": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること" },
+        "secrets": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること" }
+      }
+    }
+  }
+}
