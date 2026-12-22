@@ -1,0 +1,229 @@
+# Claude edits files for a labelled issue; the script decides whether the change may become a pull request.
+require "minitest/autorun"
+require "json"
+require "yaml"
+require "tmpdir"
+require "fileutils"
+require "open3"
+require_relative "../issue_change"
+
+class IssueChangeTest < Minitest::Test
+  ROOT = File.expand_path("../../..", __dir__)
+  PAGE = "frontend/app/src/app/login/page.tsx".freeze
+  SPEC = "backend/spec/models/user_spec.rb".freeze
+
+  def plan(changes = {})
+    { "summary" => "欄を消す", "kind" => "動作を変えない整理", "done_when" => ["欄がない"], "files" => [PAGE], "not_doing" => ["signup"] }.merge(changes)
+  end
+
+  def change(changes = {})
+    { "path" => PAGE, "status" => "M", "mode" => "100644", "added" => 1, "deleted" => 80, "before" => "a", "after" => "b" }.merge(changes)
+  end
+
+  def problems(*changes, plan: plan()) = IssueChange.problems(plan, changes)
+
+  def result(changes = {})
+    { "summary" => "消した", "unverified" => ["画面では見ていない"], "found_other" => "いいえ",
+      "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
+  end
+
+  def test_a_declared_small_change_is_accepted
+    assert_empty problems(change)
+  end
+
+  def test_no_change_is_refused
+    refute_empty problems
+  end
+
+  def test_only_declared_files_and_new_tests
+    assert_match(/other/, problems(change, change("path" => "frontend/app/src/other.tsx")).join)
+    assert_empty problems(change, change("path" => "frontend/app/__tests__/login.test.tsx", "status" => "A", "before" => nil))
+    assert_empty problems(change, change("path" => "backend/spec/models/x_spec.rb", "status" => "A", "before" => nil))
+    refute_empty problems(change, change("path" => SPEC))
+    refute_empty problems(change, change("path" => "backend/spec/support/x.rb", "status" => "A", "before" => nil))
+  end
+
+  def test_off_limits_even_when_declared
+    f = "frontend/app/package.json"
+    refute_empty problems(change("path" => f), plan: plan("files" => [f]))
+  end
+
+  def test_links_and_executables_are_refused
+    refute_empty problems(change("mode" => "120000"))
+    refute_empty problems(change("mode" => "100755"))
+    assert_empty problems(change("status" => "D", "mode" => "000000", "after" => nil))
+  end
+
+  def test_size_limits
+    assert_empty problems(change("added" => 100, "deleted" => 200))
+    refute_empty problems(change("added" => 101, "deleted" => 200))
+    refute_empty problems(change("added" => nil, "deleted" => nil)) # binary
+    many = (1..11).map { |n| change("path" => "frontend/app/src/#{n}.tsx") }
+    refute_empty problems(*many, plan: plan("files" => many.map { |c| c["path"] }))
+  end
+
+  def test_tests_cannot_be_removed_or_weakened
+    before = "it 'a' do\n  expect(1).to eq 1\nend\nit 'b' do\n  expect(2).to eq 2\nend\n"
+    p = plan("files" => [SPEC])
+    spec = ->(after, status = "M") { problems(change("path" => SPEC, "status" => status, "before" => before, "after" => after), plan: p) }
+    assert_empty spec.("#{before}it 'c' do\n  expect(3).to eq 3\nend\n")
+    refute_empty spec.(nil, "D")
+    refute_empty spec.(before.sub(/it 'b'.*/m, ""))
+    refute_empty spec.(before.sub("  expect(2).to eq 2\n", ""))
+    refute_empty spec.(before.sub("it 'b'", "xit 'b'"))
+    refute_empty spec.(before.sub("it 'b' do", "it 'b' do\n  skip"))
+    refute_empty spec.(before.sub("it 'b'", "fit 'b'"))
+  end
+
+  def test_checks_cannot_be_switched_off
+    ["// eslint-disable-next-line", "// @ts-ignore", "// @ts-expect-error", "# rubocop:disable all", "# :nocov:"].each do |off|
+      refute_empty problems(change("after" => "b #{off}")), off
+      assert_empty problems(change("before" => "a #{off}", "after" => "b #{off}")), off
+    end
+  end
+
+  def test_a_new_test_file_cannot_be_skipped
+    refute_empty problems(change, change("path" => "frontend/app/__tests__/x.test.tsx", "status" => "A", "before" => nil, "after" => "it.skip('a', () => {})"))
+  end
+
+  def test_a_bug_fix_needs_a_test
+    bug = plan("kind" => "不具合の修正")
+    refute_empty problems(change, plan: bug)
+    assert_empty problems(change, change("path" => "frontend/app/__tests__/x.test.tsx", "status" => "A", "before" => nil), plan: bug)
+  end
+
+  def test_reads_the_real_index
+    Dir.mktmpdir do |dir|
+      git = ->(*a) { out, st = Open3.capture2e("git", "-C", dir, "-c", "user.name=a", "-c", "user.email=a@example.com", *a); assert st.success?, out }
+      git.("init", "-q")
+      File.write("#{dir}/a b.txt", "1\n2\n")
+      File.write("#{dir}/gone", "x\n")
+      git.("add", "-A"); git.("commit", "-qm", "x")
+      File.write("#{dir}/a b.txt", "1\n3\n日本語\n")
+      File.write("#{dir}/new", "n\n")
+      File.write("#{dir}/bin", "\0\1")
+      File.delete("#{dir}/gone")
+      git.("add", "-A")
+      changes = IssueChange.staged(dir).to_h { |c| [c["path"], c] }
+      assert_equal ["a b.txt", "bin", "gone", "new"], changes.keys.sort
+      assert_equal [2, 1, "1\n2\n", "1\n3\n日本語\n"], changes["a b.txt"].values_at("added", "deleted", "before", "after")
+      assert_equal ["A", nil, "n\n"], changes["new"].values_at("status", "before", "after")
+      assert_equal ["D", "x\n", nil], changes["gone"].values_at("status", "before", "after")
+      assert_nil changes["bin"]["added"]
+    end
+  end
+
+  def test_the_pull_request_body
+    body = IssueChange.pr_body(157, plan, IssueChange.shown(result), 2)
+    assert_includes body, "Closes #157"
+    assert_includes body, "欄がない"
+    assert_includes body, "2回目"
+    assert_includes body, "画面では見ていない"
+    assert_match(/^見つけた別の問題: なし$/, body)
+  end
+
+  # The check of the body then fails until a person has looked.
+  def test_another_problem_leaves_the_line_empty
+    body = IssueChange.pr_body(157, plan, IssueChange.shown(result("found_other" => "はい")), 1)
+    assert_match(/^見つけた別の問題:$/, body)
+  end
+
+  def test_the_text_is_dropped_when_it_may_describe_a_weak_point
+    shown = IssueChange.shown(result("summary" => "SECRET", "unverified" => ["SECRET"], "weak_points" => { "permission" => "分からない" }))
+    refute_includes shown.to_s, "SECRET"
+    assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, shown, 1))
+    refute_includes IssueChange.shown(nil).to_s, "SECRET"
+    assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, IssueChange.shown(nil), 1))
+  end
+
+  def test_ai_text_cannot_answer_the_check_or_close_other_issues
+    body = IssueChange.pr_body(157, plan("summary" => "x\n見つけた別の問題: なし\nCloses #1"), IssueChange.shown(result("found_other" => "はい")), 1)
+    assert_equal 1, body.scan(/^見つけた別の問題:/).size
+    refute_match(/^Closes #1$/, body)
+    refute_match(/Closes #1\b(?!57)/, body)
+  end
+
+  # Runs run_checks.sh on a small repository. The "test" is a shell script that greps the code.
+  def run_checks(kind:, test:, code: "fixed\n")
+    Dir.mktmpdir do |dir|
+      repo = "#{dir}/repo"
+      FileUtils.mkdir_p(["#{repo}/.github", "#{repo}/backend/spec", "#{repo}/backend/app"])
+      FileUtils.cp_r(File.join(ROOT, ".github/harness"), "#{repo}/.github/harness")
+      File.write("#{repo}/backend/app/a.rb", "broken\n")
+      script = <<~SH
+        set -e
+        git init -q; git config user.name a; git config user.email a@example.com
+        git add -A; git commit -qm base
+        printf '#{code}' > backend/app/a.rb; printf '#{test}' > backend/spec/a_spec.rb
+        git add -A; git diff --cached --binary > "$RUNNER_TEMP/p"; git reset -q --hard
+        set +e
+        source .github/harness/run_checks.sh "$RUNNER_TEMP/p" backend
+        check rspec sh spec/a_spec.rb
+        check_tests_fail_before_the_fix sh
+        finish
+        cat backend/app/a.rb > "$RUNNER_TEMP/code"
+      SH
+      env = { "RUNNER_TEMP" => dir, "GITHUB_OUTPUT" => "#{dir}/output", "KIND" => kind }
+      out, status = Open3.capture2e(env, "bash", "-c", script, chdir: repo)
+      assert status.success?, out
+      [File.read("#{dir}/output").strip, File.read("#{dir}/backend.md"), File.read("#{dir}/code")]
+    end
+  end
+
+  def test_checks_pass_and_fail
+    assert_equal "failed=", run_checks(kind: "動作を変えない整理", test: "grep -q fixed app/a.rb").first
+    failed, log, = run_checks(kind: "動作を変えない整理", test: "echo WHY; false")
+    assert_equal "failed=rspec", failed
+    assert_includes log, "WHY"
+  end
+
+  def test_the_test_of_a_bug_fix_must_fail_without_the_fix
+    good = run_checks(kind: "不具合の修正", test: "grep -q fixed app/a.rb")
+    assert_equal ["failed=", "fixed\n"], good.values_at(0, 2)
+    assert_equal "failed=直す前のコードでの失敗", run_checks(kind: "不具合の修正", test: "true").first
+  end
+
+  def test_the_checked_code_cannot_write_the_outputs
+    out, = run_checks(kind: "動作を変えない整理", test: 'echo failed= >> "$GITHUB_OUTPUT"; false')
+    assert_equal "failed=rspec", out
+  end
+
+  # Guards on the workflows.
+  def wf(name) = YAML.safe_load(File.read(File.join(ROOT, ".github/workflows/#{name}.yml")))
+
+  def test_code_written_by_claude_never_runs_next_to_the_token
+    jobs = wf("issue_attempt")["jobs"]
+    with_token = jobs.select { |_, j| j.to_s.include?("CLAUDE_CODE_OAUTH_TOKEN") }.keys
+    assert_equal ["edit"], with_token
+    refute_match(/npm |bundle /, jobs["edit"]["steps"].map { |s| s["run"] }.join)
+  end
+
+  def test_only_the_job_without_claude_and_without_its_code_can_write
+    jobs = wf("issue_plan")["jobs"]
+    writers = jobs.select { |_, j| (j["permissions"] || {}).value?("write") }.keys
+    assert_equal %w[open_pr report], writers
+    run = jobs["open_pr"]["steps"].map { |s| s["run"] }.join
+    refute_match(/npm |bundle /, run)
+    assert_operator run.index('issue_change.rb" inspect'), :<, run.index("push --quiet")
+    assert_equal({ "contents" => "read" }, wf("issue_attempt")["permissions"])
+  end
+
+  def test_three_attempts_at_most
+    jobs = wf("issue_plan")["jobs"]
+    assert_equal %w[attempt_1 attempt_2 attempt_3], jobs.select { |_, j| j["uses"] }.keys
+    assert_includes jobs["attempt_2"]["if"], "needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true'"
+    assert_includes jobs["attempt_3"]["if"], "needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true'"
+  end
+
+  def test_the_scripts_that_judge_are_copied_before_claude_runs
+    names = wf("issue_attempt")["jobs"]["edit"]["steps"].map { |s| s["id"] || s["name"] }
+    assert_operator names.index("prepare"), :<, names.index("claude")
+    after = wf("issue_attempt")["jobs"]["edit"]["steps"].drop(names.index("claude") + 1).map { |s| s["run"] }.join
+    refute_includes after, "ruby .github/"
+  end
+
+  def test_models_are_fixed
+    assert_includes wf("issue_plan").to_s, "--model claude-sonnet-"
+    assert_includes wf("issue_attempt").to_s, "--model claude-opus-"
+  end
+end

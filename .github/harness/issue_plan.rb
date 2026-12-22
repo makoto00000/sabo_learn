@@ -2,6 +2,7 @@
 #   issue_plan.rb check ISSUE.json PRS.json OWNER   prints why the issue is refused, or nothing
 #   issue_plan.rb text ISSUE.json                   prints what Claude gets
 #   issue_plan.rb render EXECUTION.json RUN_URL     prints the comment
+#   issue_plan.rb go EXECUTION.json                 prints the plan when it can go on, or nothing
 require "json"
 require "pathname"
 require_relative "report_issue"
@@ -12,7 +13,9 @@ module IssuePlan
   MAX_FILES = 10
   FEATURE = "機能の追加".freeze
   # What decides pass or fail, or what the tests cannot judge.
-  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|Gemfile(\.lock)?|\.rubocop[^/]*|\.rspec|(rails|spec)_helper\.rb|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.config\.[a-z]+)\z|\Abackend/db/}
+  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|Gemfile(\.lock)?|\.rubocop[^/]*|\.rspec|(rails|spec)_helper\.rb|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.(config|setup)\.[a-z]+)\z|\Abackend/db/}
+  # Only these have checks that can say whether a change works.
+  CHECKED = %r{\A(frontend/app/(?!e2e/)|backend/)}
   # Plans that change these often describe what is weak today. Claude's answer alone can miss it.
   SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|(application|users)_controller|models/user\.rb|routes\.rb|\Asocket-server/}i
 
@@ -54,12 +57,16 @@ module IssuePlan
   def stops(plan)
     files = plan["files"]
     limited = files.select { |f| off_limits?(f) }
+    unchecked = files.grep_v(CHECKED) - limited
     [("「#{FEATURE}」は、今は対象にしていない" if plan["kind"] == FEATURE),
      ("何がどうなれば終わりかが決まっていない" if plan["done_when"].empty?),
      ("変えるファイルが決まっていない" if files.empty?),
      ("変えるファイルが#{files.size}個ある（#{MAX_FILES}個まで）" if files.size > MAX_FILES),
-     ("AIに変えさせないファイルが含まれる: #{limited.map { |f| code(f) }.join("、")}" unless limited.empty?)].compact
+     ("AIに変えさせないファイルが含まれる: #{limited.map { |f| code(f) }.join("、")}" unless limited.empty?),
+     ("検査のしかたが決まっていないファイルが含まれる: #{unchecked.map { |f| code(f) }.join("、")}" unless unchecked.empty?)].compact
   end
+
+  def go?(plan) = !plan.nil? && showable?(plan) && stops(plan).empty? && plan["questions"].empty?
 
   def render(plan, run_url, exists)
     return "AIの調査に失敗した。もう一度 `#{LABEL}` を付けると、やり直す。\n\n実行ログ: #{run_url}\n" if plan.nil?
@@ -72,7 +79,7 @@ module IssuePlan
     questions = plan["questions"]
     head = if !stops.empty? then "この内容では、AIに直させない。\n\n#{list(stops, raw: true)}"
            elsif !questions.empty? then "決めてほしいことがあるので、ここで止まった。"
-           else "計画がまとまった。コードを直す仕組みはまだないので、ここで終わる。"
+           else "計画がまとまった。"
            end
     parts = [head]
     unless questions.empty?
@@ -99,9 +106,13 @@ if $PROGRAM_NAME == __FILE__
   case command
   when "check" then puts IssuePlan.refusals(JSON.parse(read.(args[0])), JSON.parse(read.(args[1])), args.fetch(2))
   when "text" then print IssuePlan.issue_text(JSON.parse(read.(args.fetch(0))))
-  when "render"
+  when "go", "render"
     plan = File.file?(args[0]) ? IssuePlan.structured(read.(args[0])) : nil
+    if command == "go"
+      puts JSON.generate(plan) if IssuePlan.go?(plan)
+      exit
+    end
     print IssuePlan.render(plan, args.fetch(1), ->(f) { File.exist?(f) })
-  else abort "usage: issue_plan.rb check|text|render"
+  else abort "usage: issue_plan.rb check|text|render|go"
   end
 end
