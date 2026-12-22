@@ -334,7 +334,7 @@ class DependabotCommentTest < Minitest::Test
 
   # 2026-12-22: on #154 Claude gave a check about looks to an E2E test that does not look at them.
   def test_what_the_e2e_does_not_check_stays_with_people
-    body = with_checks([CHECKS[0].merge("gap" => "見た目が崩れていないこと")])
+    body = with_checks([CHECKS[0].merge("gap" => "見た目が崩れていないこと。")])
     assert_includes body, "## 画面で確かめること\n- LP: 見た目が崩れていないこと（ほかはE2E「LP: スクロールする」が確かめる）\n\n"
     assert_equal [0, 1, 0], left(body)
     assert_equal [0, 1, 0], left(with_checks([CHECKS[0].reject { |k, _| k == "gap" }])), "no answer about the gap"
