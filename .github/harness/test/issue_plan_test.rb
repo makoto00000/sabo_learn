@@ -18,7 +18,7 @@ class IssuePlanTest < Minitest::Test
 
   def plan(changes = {})
     { "summary" => "欄を消す", "kind" => "動作を変えない整理", "questions" => [], "done_when" => ["欄がない"],
-      "files" => ["README.md"], "not_doing" => ["signup"], "mentions_vulnerability" => "いいえ" }.merge(changes)
+      "files" => ["README.md"], "not_doing" => ["signup"], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
   end
 
   def render(changes = {}) = IssuePlan.render(plan(changes), "https://run", ->(f) { f == "README.md" })
@@ -86,13 +86,35 @@ class IssuePlanTest < Minitest::Test
   end
 
   # The comment is public.
-  def test_nothing_is_shown_when_it_may_describe_a_vulnerability
-    %w[はい 分からない].each do |answer|
-      text = render("mentions_vulnerability" => answer, "summary" => "SECRET", "questions" => [{ "question" => "SECRET", "why" => "SECRET" }],
-                    "done_when" => ["SECRET"], "files" => ["SECRET"], "not_doing" => ["SECRET"])
-      refute_includes text, "SECRET"
-      assert_includes text, "手元"
+  def assert_hidden(changes)
+    text = render({ "summary" => "SECRET", "questions" => [{ "question" => "SECRET", "why" => "SECRET" }], "done_when" => ["SECRET"],
+                    "not_doing" => ["SECRET"], "kind" => "機能の追加" }.merge(changes))
+    refute_includes text, "SECRET"
+    refute_includes text, "機能の追加"
+    assert_includes text, "手元"
+  end
+
+  # 2026-12-22: asked "does it mention a vulnerability", Claude said no about a text that did.
+  def test_nothing_is_shown_unless_all_three_answers_are_no
+    %w[permission others_data secrets].product(%w[はい 分からない]).each do |key, answer|
+      assert_hidden("weak_points" => plan["weak_points"].merge(key => answer))
     end
+  end
+
+  def test_nothing_is_shown_when_the_plan_changes_how_login_is_checked
+    %w[backend/app/controllers/application_controller.rb backend/app/controllers/api/v1/authentication_controller.rb
+       backend/app/controllers/api/v1/google_controller.rb backend/app/controllers/api/v1/users_controller.rb backend/app/models/user.rb
+       backend/app/services/google_id_token.rb backend/config/routes.rb backend/config/initializers/cors.rb
+       frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js].each do |f|
+      assert_hidden("files" => ["README.md", f])
+    end
+    refute_includes render("files" => ["frontend/app/src/app/login/page.tsx"]), "手元"
+  end
+
+  def test_it_does_not_ask_for_answers_when_they_would_not_help
+    text = render("kind" => "機能の追加", "questions" => [{ "question" => "どれにするか", "why" => "x" }])
+    assert_includes text, "どれにするか"
+    refute_includes text, "もう一度"
   end
 
   def test_no_result_is_a_failure

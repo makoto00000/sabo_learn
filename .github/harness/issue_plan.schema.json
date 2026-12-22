@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "kind", "questions", "done_when", "files", "not_doing", "mentions_vulnerability"],
+  "required": ["summary", "kind", "questions", "done_when", "files", "not_doing", "weak_points"],
   "properties": {
     "summary": { "type": "string", "description": "何を、どう直すか。1〜3文" },
     "kind": { "type": "string", "enum": ["不具合の修正", "動作を変えない整理", "機能の追加"] },
@@ -22,10 +22,16 @@
     "done_when": { "type": "array", "items": { "type": "string" }, "description": "何がどうなれば終わりか。確かめられる形で書く" },
     "files": { "type": "array", "items": { "type": "string" }, "description": "変えるファイルの、リポジトリの中の相対パス" },
     "not_doing": { "type": "array", "items": { "type": "string" }, "description": "近くにあるが、今回は変えないこと" },
-    "mentions_vulnerability": {
-      "type": "string",
-      "enum": ["はい", "いいえ", "分からない"],
-      "description": "上のどこかに、まだ直っていない脆弱性の内容を書いたか"
+    "weak_points": {
+      "type": "object",
+      "description": "上の欄のどこかに、今のコードの次のことを1か所でも書いたか",
+      "additionalProperties": false,
+      "required": ["permission", "others_data", "secrets"],
+      "properties": {
+        "permission": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "ログインや権限の確認に、足りないところや抜けがあること" },
+        "others_data": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること" },
+        "secrets": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること" }
+      }
     }
   }
 }
