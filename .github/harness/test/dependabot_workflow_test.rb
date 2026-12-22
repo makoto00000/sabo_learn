@@ -194,7 +194,7 @@ class DependabotWorkflowTest < Minitest::Test
     assert_empty %w[decisions screen_checks unverified] - schema.fetch("required")
     assert_equal %w[options question], props.dig("decisions", "items", "required").sort
     assert_equal 2, props.dig("decisions", "items", "properties", "options", "minItems")
-    assert_equal %w[action expected where], props.dig("screen_checks", "items", "required").sort
+    assert_equal %w[action e2e expected where], props.dig("screen_checks", "items", "required").sort
     assert_equal "string", props.dig("unverified", "items", "type")
   end
 
@@ -209,6 +209,16 @@ class DependabotWorkflowTest < Minitest::Test
     ctx = @job.fetch("steps").find { |s| s["id"] == "context" }.fetch("run")
     assert_includes ctx, "node_engines.rb"
     assert_includes step_named("Render comment").fetch("run"), '"$KEY" .pr-context'
+  end
+
+  # 2026-12-22: the E2E titles go into the schema, and a new E2E test makes Claude investigate again.
+  def test_claude_chooses_from_the_e2e_tests_that_exist
+    assert_includes @job.fetch("steps").find { |s| s["id"] == "cfg" }.fetch("run"), "ruby .github/harness/e2e_catalog.rb"
+    assert_includes @job.fetch("steps").find { |s| s["id"] == "check" }.fetch("run"), "e2e_catalog.rb"
+  end
+
+  def test_a_broken_catalog_stops_the_job_instead_of_giving_claude_no_schema
+    %w[cfg check].each { |id| assert_match(/^\s*schema=\$\(ruby/, @job.fetch("steps").find { |s| s["id"] == id }.fetch("run")) }
   end
 
   def test_schema_asks_whether_each_updated_package_is_used
