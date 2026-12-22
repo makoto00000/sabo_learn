@@ -107,8 +107,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > "$RUNNER_TEMP/comments.json"
-          # A changed prompt or schema changes the key, so a new harness investigates again.
-          salt=$(cat .github/harness/dependabot_pr_comment.prompt.md .github/harness/dependabot_pr_comment.schema.json | sha256sum | cut -c1-16)
+          # A changed prompt, schema (dependabot_pr_comment.schema.json) or list of E2E tests changes
+          # the key, so a new harness investigates again.
+          schema=$(ruby .github/harness/e2e_catalog.rb)
+          salt=$({ cat .github/harness/dependabot_pr_comment.prompt.md; printf '%s' "$schema"; } | sha256sum | cut -c1-16)
           key=$(ruby .github/harness/dependabot_comment.rb key "$salt" < .pr-context/pr.json)
           old=$(ruby .github/harness/dependabot_comment.rb existing-key < "$RUNNER_TEMP/comments.json")
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -144,12 +146,13 @@ jobs:
       - name: Load prompt and schema
         id: cfg
         run: |
+          schema=$(ruby .github/harness/e2e_catalog.rb)
           delim="EOF_$(openssl rand -hex 8)"
           {
             echo "prompt<<$delim"
             cat .github/harness/dependabot_pr_comment.prompt.md
             echo "$delim"
-            echo "schema=$(jq -c . .github/harness/dependabot_pr_comment.schema.json)"
+            echo "schema=$schema"
           } >> "$GITHUB_OUTPUT"
 
       - name: Investigate with Claude
