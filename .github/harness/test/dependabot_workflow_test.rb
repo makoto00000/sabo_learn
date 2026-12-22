@@ -276,6 +276,23 @@ class DependabotWorkflowTest < Minitest::Test
     assert_equal ["boolean", false], input.values_at("type", "default")
   end
 
+  # The long body that Dependabot writes stays out of the history.
+  def test_the_merge_is_a_squash_with_its_own_short_message
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(["#{dir}/bin", "#{dir}/.pr-context"])
+      File.write("#{dir}/bin/gh", "#!/bin/sh\nfor a; do printf '%s\\n' \"$a\"; done > \"$CALLS\"\n")
+      File.chmod(0o755, "#{dir}/bin/gh")
+      File.write("#{dir}/.pr-context/pr.json", JSON.generate("title" => "build: bump \"a\" $(x)", "body" => "LONG"))
+      env = { "PATH" => "#{dir}/bin:#{ENV.fetch("PATH")}", "CALLS" => "#{dir}/calls", "PR_NUMBER" => "1", "REPO" => "o/r", "HEAD_SHA" => "abc" }
+      out, status = Open3.capture2e(env, "bash", "-e", "-c", merge_step("Merge").fetch("run"), chdir: dir)
+      assert status.success?, out
+      args = File.readlines("#{dir}/calls", chomp: true)
+      assert_equal %w[pr merge 1 -R o/r --squash --match-head-commit abc --subject], args.first(9)
+      assert_equal 'build: bump "a" $(x) (#1)', args[9]
+      refute_includes args.join, "LONG"
+    end
+  end
+
   # The Node verdict reads the PR's lockfile. If taking it out fails, the old lockfile would pass.
   def collect(head:, checkout_status: 0, files: ["frontend/app/package-lock.json", "a/b.yml"])
     script = merge_step("Collect the facts again").fetch("run")

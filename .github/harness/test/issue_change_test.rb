@@ -13,7 +13,7 @@ class IssueChangeTest < Minitest::Test
   SPEC = "backend/spec/models/user_spec.rb".freeze
 
   def plan(changes = {})
-    { "summary" => "欄を消す", "kind" => "動作を変えない整理", "done_when" => ["欄がない"], "files" => [PAGE], "not_doing" => ["signup"] }.merge(changes)
+    { "title" => "使わない欄を消す", "problem" => "使わない欄が残り、読む人が迷う", "summary" => "欄を消す", "kind" => "動作を変えない整理", "done_when" => ["欄がない"], "files" => [PAGE], "not_doing" => ["signup"] }.merge(changes)
   end
 
   def change(changes = {})
@@ -120,6 +120,15 @@ class IssueChangeTest < Minitest::Test
     assert_includes body, "2回目"
     assert_includes body, "画面では見ていない"
     assert_match(/^見つけた別の問題: なし$/, body)
+  end
+
+  # 2026-12-22: the title and the body become the commit message (CLAUDE.md), so the body starts with why.
+  def test_the_pull_request_follows_the_rule_for_messages
+    body = IssueChange.pr_body(157, plan, IssueChange.shown(result), 1)
+    assert body.start_with?("## なぜ\n\n使わない欄が残り、読む人が迷う\n"), body
+    assert_equal "refactor: 使わない欄を消す", IssueChange.pr_title(plan)
+    assert_equal "fix: a b", IssueChange.pr_title(plan("kind" => "不具合の修正", "title" => "a\n b"))
+    assert_includes wf("issue_plan")["jobs"]["open_pr"]["steps"].map { |step| step["run"] }.join, 'issue_change.rb" title'
   end
 
   # The check of the body then fails until a person has looked.

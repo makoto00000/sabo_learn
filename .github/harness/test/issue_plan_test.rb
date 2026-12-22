@@ -17,7 +17,7 @@ class IssuePlanTest < Minitest::Test
   def refusals(changes = {}, prs = []) = IssuePlan.refusals(issue(changes), prs, "owner")
 
   def plan(changes = {})
-    { "summary" => "欄を消す", "kind" => "動作を変えない整理", "questions" => [], "done_when" => ["欄がない"],
+    { "title" => "使わない欄を消す", "problem" => "使わない欄が残り、読む人が迷う", "summary" => "欄を消す", "kind" => "動作を変えない整理", "questions" => [], "done_when" => ["欄がない"],
       "files" => ["frontend/app/a.tsx"], "not_doing" => ["signup"], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
   end
 

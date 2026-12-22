@@ -227,7 +227,8 @@ jobs:
           problems=$(ruby "$RUNNER_TEMP/harness/issue_change.rb" inspect "$RUNNER_TEMP/plan.json")
           if [ -n "$problems" ]; then echo "::error::The change does not pass the inspection"; echo "$problems"; exit 1; fi
           ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/in/shown.json" "$ATTEMPT" > "$RUNNER_TEMP/body.md"
-          { cat "$RUNNER_TEMP/body.md"; printf '\n```diff\n'; git diff --cached; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          ruby "$RUNNER_TEMP/harness/issue_change.rb" title "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/title"
+          { cat "$RUNNER_TEMP/title"; echo; cat "$RUNNER_TEMP/body.md"; printf '\n```diff\n'; git diff --cached; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The branch of an earlier try is replaced; the check job made sure that no pull request is open on it.
       - name: Open the pull request
@@ -237,14 +238,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           branch="ai/issue-$ISSUE_NUMBER"
-          title=$(gh api "repos/$REPO/issues/$ISSUE_NUMBER" --jq .title)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --quiet -c "$branch"
           git commit --quiet -m "AI: issue #$ISSUE_NUMBER" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
           # shellcheck disable=SC2016
           git -c credential.helper= -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push --quiet --force origin "$branch"
-          url=$(gh pr create -R "$REPO" --base develop --head "$branch" --title "AI: $title" --body-file "$RUNNER_TEMP/body.md")
+          url=$(gh pr create -R "$REPO" --base develop --head "$branch" --title "$(cat "$RUNNER_TEMP/title")" --body-file "$RUNNER_TEMP/body.md")
           echo "url=$url" | tee -a "$GITHUB_OUTPUT"
 
   report:

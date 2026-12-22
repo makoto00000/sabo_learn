@@ -2,8 +2,10 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "kind", "questions", "done_when", "files", "not_doing", "weak_points"],
+  "required": ["title", "problem", "summary", "kind", "questions", "done_when", "files", "not_doing", "weak_points"],
   "properties": {
+    "title": { "type": "string", "description": "何をするかを1行で。「〜する」の形。種類（fix: など）は付けない" },
+    "problem": { "type": "string", "description": "なぜ直すか。今、誰が、何に困るか。1〜2文" },
     "summary": { "type": "string", "description": "何を、どう直すか。1〜3文" },
     "kind": { "type": "string", "enum": ["不具合の修正", "動作を変えない整理", "機能の追加"] },
     "questions": {
