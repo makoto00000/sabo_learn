@@ -1,23 +1,27 @@
 class Api::V1::GoogleController < ApplicationController
   def callback
-    @user = User.find_or_initialize_by(user_params)
+    claims = GoogleIdToken.verify!(params[:id_token])
+    user = User.find_or_initialize_by(provider: 'google', uid: claims['sub'])
 
-    default(@user) if @user.new_record? && @user.save!
-
-    if @user
-      token = create_token(@user.id)
-      render_user_include_token(@user, token, :ok)
-    else
-      render json: { error: 'ログインに失敗しました' }, status: :unprocessable_content
+    if user.new_record?
+      user.update!(name: claims['name'], email: claims['email'])
+      default(user)
     end
-  rescue StandardError => e
-    render json: { error: e.message }, status: :internal_server_error
+
+    render_user_include_token(user, create_token(user.id), :ok)
+  rescue GoogleIdToken::Invalid => e
+    login_failed(e, :unauthorized)
+  rescue GoogleIdToken::KeysUnavailable => e
+    login_failed(e, :service_unavailable)
+  rescue ActiveRecord::RecordInvalid => e
+    login_failed(e, :unprocessable_content)
   end
 
   private
 
-  def user_params
-    params.permit(:provider, :uid, :name, :email)
+  def login_failed(error, status)
+    logger.warn("Google login failed: #{error.class} #{error.message}")
+    render json: { error: 'ログインに失敗しました' }, status:
   end
 
   def render_user_include_token(user, jwt_token, status_code)
