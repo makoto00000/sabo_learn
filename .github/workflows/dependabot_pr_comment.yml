@@ -99,8 +99,18 @@ jobs:
         with:
           ruby-version: '3.2'
 
+      # CI starts together with this workflow and takes about 100 seconds.
+      # Every run waits, because the check below needs to know how CI ended.
+      - name: Wait for CI and collect its results
+        id: ci
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_WAIT_SECONDS: "300"
+        run: ruby .github/harness/ci_results.rb .github/workflows develop "$REPO" .pr-context < .pr-context/pr.json
+
       # A merge makes Dependabot rebase the other PRs. Skip Claude when the same updates
-      # already have a successful comment. Comments stay outside the workspace Claude reads.
+      # with the same CI results already have a successful comment. Comments stay outside the workspace Claude reads.
       - name: Skip when already investigated
         id: check
         env:
@@ -108,9 +118,9 @@ jobs:
         run: |
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq '.[]' | jq -s . > "$RUNNER_TEMP/comments.json"
           # A changed prompt, schema (dependabot_pr_comment.schema.json) or list of E2E tests changes
-          # the key, so a new harness investigates again.
+          # the key, so a new harness investigates again. So does a CI that ends differently than before.
           schema=$(ruby .github/harness/e2e_catalog.rb)
-          salt=$({ cat .github/harness/dependabot_pr_comment.prompt.md; printf '%s' "$schema"; } | sha256sum | cut -c1-16)
+          salt=$({ cat .github/harness/dependabot_pr_comment.prompt.md; printf '%s' "$schema"; jq -c 'map([.name, .conclusion]) | sort' .pr-context/ci-results.json; } | sha256sum | cut -c1-16)
           key=$(ruby .github/harness/dependabot_comment.rb key "$salt" < .pr-context/pr.json)
           old=$(ruby .github/harness/dependabot_comment.rb existing-key < "$RUNNER_TEMP/comments.json")
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -132,16 +142,6 @@ jobs:
           ruby .github/harness/node_engines.rb develop "$REPO" .pr-context < .pr-context/pr.json
           # Kept out of what Claude is told; the comment script uses it for the auto-merge verdict.
           ruby .github/harness/automerge.rb .pr-context < .pr-context/pr.json
-
-      # CI starts together with this workflow and takes about 100 seconds.
-      - name: Wait for CI and collect its results
-        id: ci
-        if: steps.check.outputs.skip != 'true'
-        timeout-minutes: 6
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_WAIT_SECONDS: "300"
-        run: ruby .github/harness/ci_results.rb .github/workflows develop "$REPO" .pr-context < .pr-context/pr.json
 
       - name: Load prompt and schema
         id: cfg

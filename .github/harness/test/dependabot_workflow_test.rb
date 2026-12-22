@@ -4,6 +4,7 @@ require "yaml"
 require "json"
 require "open3"
 require "tmpdir"
+require "fileutils"
 
 class DependabotWorkflowTest < Minitest::Test
   PATH = File.expand_path("../../workflows/dependabot_pr_comment.yml", __dir__)
@@ -62,6 +63,42 @@ class DependabotWorkflowTest < Minitest::Test
     check = step_index { |s| s["id"] == "check" }
     assert check, "needs a step with id: check"
     assert_operator check, :<, step_index { |s| s["id"] == "claude" }
+  end
+
+  # 2026-12-22: #151 kept saying that a CI had failed after it was fixed, because the updates were the same.
+  def skipped?(before, after, event: "pull_request")
+    script = step_named("Skip when already investigated").fetch("run")
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(["#{dir}/bin", "#{dir}/.pr-context", "#{dir}/.github"])
+      FileUtils.cp_r(File.expand_path("..", __dir__), "#{dir}/.github/harness")
+      FileUtils.mkdir_p("#{dir}/frontend/app")
+      FileUtils.cp_r(File.expand_path("../../../frontend/app/e2e", __dir__), "#{dir}/frontend/app/e2e")
+      File.write("#{dir}/bin/gh", "#!/bin/sh\ncat comment.json\n")
+      File.chmod(0o755, "#{dir}/bin/gh")
+      File.write("#{dir}/.pr-context/pr.json", JSON.generate("title" => "bump a", "body" => "Bumps a from 1 to 2"))
+      run = lambda do |ci, key|
+        body = "<!-- sabo-harness:dependabot-pr-comment -->\n<!-- sabo-harness:key=#{key} -->\n<!-- sabo-harness:left-to-people=0,0,0 -->\n"
+        File.write("#{dir}/comment.json", JSON.generate("id" => 1, "user" => { "login" => "github-actions[bot]" }, "body" => body))
+        File.write("#{dir}/.pr-context/ci-results.json", JSON.generate(ci.map { |name, c| { "name" => name, "conclusion" => c, "url" => rand.to_s } }))
+        File.write("#{dir}/out", "")
+        env = { "PATH" => "#{dir}/bin:#{ENV.fetch("PATH")}", "GITHUB_OUTPUT" => "#{dir}/out", "GITHUB_EVENT_NAME" => event, "RUNNER_TEMP" => dir, "REPO" => "o/r", "PR_NUMBER" => "1" }
+        out, status = Open3.capture2e(env, "bash", "-e", "-c", script, chdir: dir)
+        assert status.success?, out
+        File.read("#{dir}/out")
+      end
+      key = run.call(before, "0")[/^key=(\h+)$/, 1]
+      run.call(after, key).include?("skip=true")
+    end
+  end
+
+  def test_the_same_updates_are_investigated_again_only_when_ci_ends_differently
+    failed = [%w[A failure], %w[B success]]
+    passed = [%w[A success], %w[B success]]
+    assert skipped?(passed, passed.reverse)
+    assert skipped?(failed, failed), "a CI that keeps failing does not use Claude every time"
+    refute skipped?(failed, passed)
+    refute skipped?(passed, failed)
+    refute skipped?(passed, passed, event: "workflow_dispatch")
   end
 
   def test_claude_render_and_post_are_skipped_when_already_investigated
@@ -162,11 +199,11 @@ class DependabotWorkflowTest < Minitest::Test
   end
 
   # 2026-12-21: Claude gets the CI results, so the job waits for CI before calling it.
-  def test_ci_step_runs_before_claude_and_only_when_needed
+  def test_ci_results_are_collected_before_the_skip_check
     ci = step_index { |s| s["id"] == "ci" }
     assert ci, "needs a step with id: ci"
-    assert_operator ci, :<, step_index { |s| s["id"] == "claude" }
-    assert_includes @job.fetch("steps")[ci].fetch("if", ""), "steps.check.outputs.skip"
+    assert_operator ci, :<, step_index { |s| s["id"] == "check" }
+    refute_includes @job.fetch("steps")[ci], "if"
   end
 
   def test_job_outlasts_waiting_for_ci_plus_claude
