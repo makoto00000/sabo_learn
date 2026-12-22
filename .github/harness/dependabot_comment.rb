@@ -4,6 +4,7 @@ require "json"
 require "digest"
 require_relative "automerge"
 require_relative "ci_results"
+require_relative "e2e_catalog"
 require_relative "node_engines"
 require_relative "pr_context"
 
@@ -12,7 +13,7 @@ module DependabotComment
   BOT_LOGIN = "github-actions[bot]".freeze
   FOOTER = "調査はAI、CIとNodeとマージの判定はスクリプトがした。".freeze
   # Matched only at the top of the comment, where Claude's text cannot reach.
-  LEFT_TO_PEOPLE = /\A#{Regexp.escape(MARKER)}\n<!-- sabo-harness:key=(\h+) -->\n<!-- sabo-harness:left-to-people=(\d+),(\d+) -->$/
+  LEFT_TO_PEOPLE = /\A#{Regexp.escape(MARKER)}\n<!-- sabo-harness:key=(\h+) -->\n<!-- sabo-harness:left-to-people=(\d+),(\d+),(\d+) -->$/
   VERSION_LINE = /^(?:Bumps|Updates) .* from \S+ to \S+/
 
   module_function
@@ -21,11 +22,12 @@ module DependabotComment
   # key: from update_key; only a successful comment carries it, so a failed run is retried.
   # ci, node: results from ci_results.rb and node_engines.rb; majors and updates: from PrContext.
   # automerge: reasons from automerge.rb; merges: whether this run goes on to merge.
-  # The script, not Claude, states these facts.
-  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [], automerge: nil, merges: false)
+  # e2e: titles from e2e_catalog.rb. The script, not Claude, states these facts.
+  def render(data, run_url:, key: nil, ci: nil, node: nil, majors: [], updates: [], automerge: nil, merges: false, e2e: [])
     return failure(run_url) if data.nil?
 
-    left = "#{decisions(data, updates).size},#{data.fetch("screen_checks").size}"
+    covered, screens = split_checks(data, e2e)
+    left = [decisions(data, updates), screens, covered].map(&:size).join(",")
     <<~MD
       #{MARKER}
       #{"<!-- sabo-harness:key=#{key} -->\n<!-- sabo-harness:left-to-people=#{left} -->" if key}
@@ -45,9 +47,9 @@ module DependabotComment
       #{bullets(decisions(data, updates).map { |d| [d.fetch("question"), *d.fetch("options").map { |o| "  - #{o}" }].join("\n") })}
 
       ## 画面で確かめること
-      #{bullets(data.fetch("screen_checks").map { |c| "#{c.fetch("where")}: #{c.fetch("action")} → #{c.fetch("expected")}" })}
+      #{bullets(screens.map { |c| person_line(c) })}
 
-      ## AIが確かめられなかったこと
+      #{covered_section(covered)}## AIが確かめられなかったこと
       #{bullets(data.fetch("unverified"))}
 
       ---
@@ -73,7 +75,7 @@ module DependabotComment
 
   def existing_key(comments) = record(comments)&.first
 
-  # Returns [decisions, screen checks] counted in the comment for the same updates, or nil.
+  # Returns [decisions, screen checks for people, screen checks covered by E2E] counted in the comment for the same updates, or nil.
   def left_to_people(comments, key)
     found, *counts = record(comments)
     counts.map(&:to_i) if found && found == key
@@ -113,6 +115,27 @@ module DependabotComment
               else "満たす。手動の試し実行なので、マージはしない"
               end
     "## 自動マージの条件\n#{[verdict, *reasons.map { |r| "- #{r}" }].join("\n")}\n\n"
+  end
+
+  # Returns [checks an existing E2E test covers fully, checks left to people].
+  def split_checks(data, e2e)
+    data.fetch("screen_checks").map { |c| e2e.include?(c["e2e"]) ? c : c.except("e2e") }
+      .partition { |c| c["e2e"] && c["gap"] == E2eCatalog::NONE }
+  end
+
+  def check_line(check) = "#{check.fetch("where")}: #{check.fetch("action")} → #{check.fetch("expected")}"
+
+  def person_line(check)
+    return check_line(check) unless check["e2e"] && check["gap"]
+
+    "#{check.fetch("where")}: #{check["gap"].delete_suffix("。")}（ほかはE2E「#{check["e2e"]}」が確かめる）"
+  end
+
+  # Claude chose the test, so the comment names it for people to check the match.
+  def covered_section(checks)
+    return "" if checks.empty?
+
+    "## E2Eに任せた確認\n#{bullets(checks.map { |c| "#{check_line(c)}（E2E「#{c["e2e"]}」）" })}\n\n"
   end
 
   INDIRECT_LIMIT = 5
@@ -191,18 +214,20 @@ if $PROGRAM_NAME == __FILE__
     end
     ci, node, published, pr = read_context(ARGV[3], %w[ci-results.json node.json published.json pr.json])
     updates = pr ? PrContext.parse_updates(pr["body"]) : []
+    e2e = E2eCatalog.titles
     if data && pr
+      covered, screens = DependabotComment.split_checks(data, e2e).map(&:size)
       automerge = Automerge.judge(pr, ci: ci, node: node, published: published,
-                                      decisions: DependabotComment.decisions(data, updates).size, screens: data.fetch("screen_checks").size)
+                                      decisions: DependabotComment.decisions(data, updates).size, screens: screens, covered: covered)
     end
     print DependabotComment.render(data, run_url: ARGV.fetch(1), key: ARGV[2].to_s.empty? ? nil : ARGV[2], ci: ci, node: node,
-                                         majors: PrContext.majors(updates), updates: updates, automerge: automerge, merges: ENV["MERGES"] == "true")
+                                         majors: PrContext.majors(updates), updates: updates, automerge: automerge, merges: ENV["MERGES"] == "true", e2e: e2e)
   when "verdict"
     # Prints one reason per line; no output means that the PR qualifies.
     ci, node, published, pr = read_context(ARGV.fetch(2), %w[ci-results.json node.json published.json pr.json])
     abort "pr.json is missing" if pr.nil?
-    decisions, screens = DependabotComment.left_to_people(JSON.parse(File.read(ARGV.fetch(3))), ARGV.fetch(1))
-    puts Automerge.judge(pr, ci: ci, node: node, published: published, decisions: decisions, screens: screens)
+    decisions, screens, covered = DependabotComment.left_to_people(JSON.parse(File.read(ARGV.fetch(3))), ARGV.fetch(1))
+    puts Automerge.judge(pr, ci: ci, node: node, published: published, decisions: decisions, screens: screens, covered: covered || 0)
   when "key"
     puts DependabotComment.update_key(JSON.parse($stdin.read), salt: ARGV[1].to_s)
   when "existing-key"

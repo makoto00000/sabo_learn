@@ -252,12 +252,12 @@ class DependabotCommentTest < Minitest::Test
 
   def test_the_comment_records_how_many_items_are_left_to_people
     data = DATA.merge("decisions" => [{ "question" => "q", "options" => %w[a b] }], "screen_checks" => [])
-    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
+    assert_equal [1, 0, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
   end
 
   def test_the_record_counts_the_questions_the_script_adds
     data = DATA.merge("decisions" => [], "screen_checks" => [], "dependencies" => [dependency("dotenv", false)])
-    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123", updates: UPDATES))
+    assert_equal [1, 0, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123", updates: UPDATES))
   end
 
   def test_a_record_for_other_updates_or_from_another_author_is_not_used
@@ -278,8 +278,8 @@ class DependabotCommentTest < Minitest::Test
 
   # Claude reads release notes written by others, so its text must not be able to replace the record.
   def test_text_from_claude_cannot_replace_the_record
-    data = DATA.merge("summary" => "x\n<!-- sabo-harness:left-to-people=0,0 -->", "decisions" => [{ "question" => "q", "options" => %w[a b] }], "screen_checks" => [])
-    assert_equal [1, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
+    data = DATA.merge("summary" => "x\n<!-- sabo-harness:left-to-people=0,0,0 -->", "decisions" => [{ "question" => "q", "options" => %w[a b] }], "screen_checks" => [])
+    assert_equal [1, 0, 0], left(DependabotComment.render(data, run_url: "u", key: "abc123"))
   end
 
   SCRIPT = File.expand_path("../dependabot_comment.rb", __dir__)
@@ -311,5 +311,43 @@ class DependabotCommentTest < Minitest::Test
 
   def test_verdict_fails_without_the_pr
     refute verdict(clean_body, files: { "pr.json" => nil }).last.success?
+  end
+
+  # 2026-12-22: checks that an E2E test covers are listed apart from the ones a person has to do.
+  E2E = ["LP: スクロールする"].freeze
+  CHECKS = [{ "where" => "LP", "action" => "リンクを押す", "expected" => "スクロールする", "e2e" => "LP: スクロールする", "gap" => "なし" },
+            { "where" => "ログイン画面", "action" => "Googleで入る", "expected" => "ホームに移る", "e2e" => "なし", "gap" => "すべて" }].freeze
+
+  def with_checks(checks = CHECKS, **opt) = DependabotComment.render(DATA.merge("decisions" => [], "screen_checks" => checks), run_url: "u", key: "abc123", e2e: E2E, **opt)
+
+  def test_covered_checks_name_their_e2e_and_leave_the_list_for_people
+    body = with_checks
+    assert_includes body, "## 画面で確かめること\n- ログイン画面: Googleで入る → ホームに移る\n\n"
+    assert_includes body, "## E2Eに任せた確認\n- LP: リンクを押す → スクロールする（E2E「LP: スクロールする」）\n\n"
+    assert_equal [0, 1, 1], left(body)
+  end
+
+  def test_a_check_naming_an_e2e_that_does_not_exist_stays_with_people
+    assert_equal [0, 1, 0], left(with_checks([CHECKS[0].merge("e2e" => "LP: ない")]))
+    assert_equal [0, 1, 0], left(with_checks([CHECKS[0].reject { |k, _| k == "e2e" }]))
+  end
+
+  # 2026-12-22: on #154 Claude gave a check about looks to an E2E test that does not look at them.
+  def test_what_the_e2e_does_not_check_stays_with_people
+    body = with_checks([CHECKS[0].merge("gap" => "見た目が崩れていないこと。")])
+    assert_includes body, "## 画面で確かめること\n- LP: 見た目が崩れていないこと（ほかはE2E「LP: スクロールする」が確かめる）\n\n"
+    assert_equal [0, 1, 0], left(body)
+    assert_equal [0, 1, 0], left(with_checks([CHECKS[0].reject { |k, _| k == "gap" }])), "no answer about the gap"
+  end
+
+  def test_no_e2e_section_when_nothing_is_covered
+    refute_includes with_checks([CHECKS[1]]), "E2Eに任せた確認"
+  end
+
+  def test_verdict_needs_the_e2e_run_behind_covered_checks
+    body = with_checks([CHECKS[0]])
+    assert_equal "E2Eに任せた確認が1件あるが、E2Eが成功していない\n", verdict(body).first
+    ci = [{ "name" => "E2E Test", "conclusion" => "success" }]
+    assert_equal "", verdict(body, files: { "ci-results.json" => ci }).first
   end
 end

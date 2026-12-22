@@ -72,6 +72,14 @@ class AutomergeTest < Minitest::Test
     assert_equal ["PRの本文が途中で切れていて、更新の一部が分からない"], out
   end
 
+  def test_checks_covered_by_e2e_need_a_successful_e2e_run
+    e2e = { "name" => "E2E Test", "conclusion" => "success" }
+    assert_empty reasons(covered: 2, ci: [e2e])
+    assert_equal ["E2Eに任せた確認が2件あるが、E2Eが成功していない"], reasons(covered: 2)
+    assert_includes reasons(covered: 2, ci: [e2e.merge("conclusion" => "failure")]), "E2Eに任せた確認が2件あるが、E2Eが成功していない"
+    assert_includes reasons(covered: 2, ci: nil), "E2Eに任せた確認が2件あるが、E2Eが成功していない"
+  end
+
   def test_all_reasons_are_listed_together
     assert_equal 2, reasons(ci: [], screens: 1).size
   end

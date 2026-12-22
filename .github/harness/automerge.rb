@@ -6,6 +6,7 @@ require "json"
 require "time"
 require "net/http"
 require_relative "ci_results"
+require_relative "e2e_catalog"
 require_relative "pr_context"
 
 module Automerge
@@ -23,8 +24,9 @@ module Automerge
 
   # ci, node, published: contents of ci-results.json, node.json and published.json, or nil when missing.
   # decisions, screens: how many items the comment leaves to a person, or nil when unknown.
+  # covered: how many screen checks Claude matched to an E2E test.
   # Returns the reasons not to merge; empty when every condition is met.
-  def reasons(updates:, truncated:, files:, ci:, node:, published:, decisions:, screens:, now: Time.now)
+  def reasons(updates:, truncated:, files:, ci:, node:, published:, decisions:, screens:, covered: 0, now: Time.now)
     majors = PrContext.majors(updates).map { |u| "#{u[:name]} #{u[:from]} → #{u[:to]}" }
     [
       ("更新するパッケージが分からない" if updates.empty?),
@@ -33,7 +35,8 @@ module Automerge
       files_reason(files), ci_reason(ci), node_reason(node), *age_reasons(updates, published || {}, now),
       ("AIの調査結果が分からない" if decisions.nil? || screens.nil?),
       ("人が決めることが#{decisions}件ある" if decisions&.positive?),
-      ("画面で確かめることが#{screens}件ある" if screens&.positive?)
+      ("画面で確かめることが#{screens}件ある" if screens&.positive?),
+      ("E2Eに任せた確認が#{covered}件あるが、E2Eが成功していない" if covered&.positive? && !e2e_passed?(ci))
     ].compact
   end
 
@@ -52,6 +55,8 @@ module Automerge
     bad = ci.reject { |r| r["conclusion"] == "success" }
     "CIが通っていない（#{bad.map { |r| "#{r["name"]}: #{CiResults.label(r["conclusion"])}" }.join("、")}）" unless bad.empty?
   end
+
+  def e2e_passed?(ci) = (ci || []).any? { |r| r["name"] == E2eCatalog::CI_NAME && r["conclusion"] == "success" }
 
   def node_reason(node)
     return "Nodeの版が対応範囲に入るか分からない" if node.nil? || node.any? { |r| r["unknown"] }
