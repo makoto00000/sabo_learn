@@ -43,23 +43,15 @@ const handler = NextAuth({
       }
       return session;
     },
-    async signIn({ user, account }) {
-      const provider = account?.provider;
-      const uid = user?.id;
-      const name = user?.name;
-      const email = user?.email;
+    async signIn({ account }) {
       try {
-        const res = await fetch(`${apiUrl}/auth/${provider}/callback`, {
+        const res = await fetch(`${apiUrl}/auth/google/callback`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            provider,
-            uid,
-            name,
-            email,
-          }),
+          // The backend verifies this token and takes the user from it, not from us.
+          body: JSON.stringify({ id_token: account?.id_token }),
         });
         if (res.status === 200) {
           const data = await res.json();
