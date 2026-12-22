@@ -16,5 +16,5 @@ Rails.application.routes.draw do
     end
   end
   get '/health_check' => 'rails/health#show', as: :rails_health_check
-  post '/auth/:provider/callback', to: 'api/v1/google#callback'
+  post '/auth/google/callback', to: 'api/v1/google#callback'
 end
