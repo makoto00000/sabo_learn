@@ -41,6 +41,9 @@
       }
       .loginButton {
         background: #ffcc02;
+        color: #333;
+        font-weight: bold;
+        text-align: center;
         padding: 12px 25px;
         border-radius: 20px;
         width: 140px;
@@ -49,10 +52,6 @@
         &:hover {
           letter-spacing: 0.15em;
           background: #ffe476;
-        }
-        .loginButtonLink {
-          color: #333;
-          font-weight: bold;
         }
       }
     }
