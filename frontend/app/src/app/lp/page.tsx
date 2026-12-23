@@ -335,7 +335,7 @@ export default function Lp() {
                 </h3>
                 <Image
                   className={styles.stepImageSp}
-                  src="/lp/howto_step1.png"
+                  src="/lp/howto_step2.png"
                   width={400}
                   height={252}
                   sizes="100vw"
@@ -344,7 +344,7 @@ export default function Lp() {
                     height: "auto",
                   }}
                   priority
-                  alt="step1_image"
+                  alt="step2_image"
                 ></Image>
                 <p className={styles.stepParagraph}>
                   カメラが起動し、タイマーがスタート
