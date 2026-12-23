@@ -1,0 +1,23 @@
+import "@testing-library/jest-dom";
+import { render, screen, within } from "@testing-library/react";
+import Lp from "@/app/lp/page";
+
+// jsdomにはIntersectionObserverがないため、置き換える
+jest.mock("react-intersection-observer", () => ({
+  useInView: () => [() => {}, true],
+}));
+
+describe("Lp", () => {
+  it.each([
+    ["シンプルな画面構成", "/lp/feature_card1.png"],
+    ["サボり判定", "/lp/feature_card2.png"],
+    ["作業時間をポイント化", "/lp/feature_card3.png"],
+  ])("特徴カード「%s」に %s を表示する", (title, path) => {
+    render(<Lp />);
+
+    const card = screen.getByText(title).parentElement as HTMLElement;
+    const src = within(card).getByAltText("card_image").getAttribute("src");
+
+    expect(decodeURIComponent(src ?? "")).toContain(path);
+  });
+});
