@@ -2,14 +2,38 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "unverified", "found_other", "weak_points"],
+  "required": ["summary", "unverified", "other_problems", "weak_points"],
   "properties": {
     "summary": { "type": "string", "description": "何をどう変えたか。1〜3文" },
     "unverified": { "type": "array", "items": { "type": "string" }, "description": "確かめていないこと。なければ空" },
-    "found_other": { "type": "string", "enum": ["はい", "いいえ"], "description": "このissueとは関係のない問題に気づいたか。中身は書かない" },
+    "other_problems": {
+      "type": "array",
+      "description": "作業中に気づいた、このissueとは関係のない問題。1つずつ分けて書く。なければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "quote", "happens", "weak_points"],
+        "properties": {
+          "file": { "type": "string", "description": "問題があるファイル。リポジトリの一番上からのパス" },
+          "quote": { "type": "string", "description": "変更する前のファイルにある、問題の行の全体。1行だけ" },
+          "happens": { "type": "string", "description": "何をすると、何が起きるか。1〜2文" },
+          "weak_points": {
+            "type": "object",
+            "description": "この問題は、次のことに当たるか",
+            "additionalProperties": false,
+            "required": ["permission", "others_data", "secrets"],
+            "properties": {
+              "permission": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "ログインや権限の確認に、足りないところや抜けがあること" },
+              "others_data": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること" },
+              "secrets": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること" }
+            }
+          }
+        }
+      }
+    },
     "weak_points": {
       "type": "object",
-      "description": "上の欄か、変えたコードのコメントに、今のコードの次のことを1か所でも書いたか",
+      "description": "other_problemsのほかの欄か、変えたコードのコメントに、今のコードの次のことを1か所でも書いたか",
       "additionalProperties": false,
       "required": ["permission", "others_data", "secrets"],
       "properties": {

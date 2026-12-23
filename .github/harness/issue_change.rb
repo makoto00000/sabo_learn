@@ -17,6 +17,8 @@ module IssueChange
   CASES = /^\s*(?:it|test|specify)\b/
   CHECKS = /\bexpect\b|\bis_expected\b/
 
+  QUESTIONS = %w[permission others_data secrets].freeze
+
   TYPES = { "不具合の修正" => "fix", "動作を変えない整理" => "refactor" }.freeze
 
   module_function
@@ -71,12 +73,33 @@ module IssueChange
     end
   end
 
-  # What may be shown to everyone. Anything but clear noes hides the text and leaves the last question to a person.
-  def shown(result)
-    clear = result && result["weak_points"].values.all?("いいえ")
-    return { "summary" => nil, "unverified" => [], "found_other" => true } unless clear
+  def committed(file)
+    out, _err, status = Open3.capture3("git", "show", "HEAD:#{file}")
+    out.force_encoding("UTF-8").scrub if status.success?
+  end
 
-    { "summary" => result["summary"], "unverified" => result["unverified"], "found_other" => result["found_other"] != "いいえ" }
+  # What may be shown to everyone. Anything but clear noes hides the text and leaves the last question to a person.
+  # The block gives the code of a file before the change, or nil.
+  def shown(result, &before)
+    unless result && clear?(result["weak_points"])
+      return { "summary" => nil, "unverified" => [], "other_problems" => [], "hidden_problems" => true }
+    end
+
+    all = result["other_problems"]
+    open = all.select { |o| clear?(o["weak_points"]) && !o["file"].match?(IssuePlan::SENSITIVE) }.filter_map { |o| other_problem(o, before) }
+    { "summary" => result["summary"], "unverified" => result["unverified"], "other_problems" => open, "hidden_problems" => open.size < all.size }
+  end
+
+  def clear?(answers) = answers.is_a?(Hash) && answers.values_at(*QUESTIONS).all?("いいえ")
+
+  # A made-up problem usually points at a line that is not there.
+  def other_problem(other, before)
+    quote = other["quote"].strip
+    lines = before.call(other["file"]).to_s.lines
+    found = quote.empty? ? [] : lines.each_index.select { |i| lines[i].strip == quote }
+    return if found.empty?
+
+    { "place" => found.one? ? "#{other["file"]}:#{found.first + 1}" : other["file"], "happens" => other["happens"] }
   end
 
   # One line, so it cannot pass for the line that the check of the body reads; #1 does not link or close.
@@ -93,12 +116,20 @@ module IssueChange
     parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
     parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（lint、テスト、frontendは型チェックとビルドも）が通った。E2Eは、このPRのCIで動く。"
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
-    parts << if shown["found_other"]
-               "AIは別の問題を見つけた可能性がある。公開しないよう、中身は書いていない。手元で確かめて、次の行を埋める。\n\n見つけた別の問題:"
-             else
-               "見つけた別の問題: なし"
-             end
+    parts << other_problems(shown)
     "#{parts.join("\n\n")}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+  end
+
+  # Leaves the line empty when there is something to decide, so the check of the body fails until a person fills it in.
+  def other_problems(shown)
+    open, hidden = shown.values_at("other_problems", "hidden_problems")
+    return "見つけた別の問題: なし" if open.empty? && !hidden
+
+    parts = []
+    parts << "AIが見つけた、このissueとは別の問題（人はまだ確かめていない）:\n\n#{open.map { |o| "- `#{o["place"]}` #{line(o["happens"])}" }.join("\n")}" unless open.empty?
+    parts << "AIの答えに、ここに書いていないものがある。ログインに関係する場所か、脆弱性の話かもしれないか、書かれた場所が見つからなかった。手元で確かめる。" if hidden
+    parts << "直すものはissueに登録し、次の行に番号を書く。なければ「なし」と書く。\n\n見つけた別の問題:"
+    parts.join("\n\n")
   end
 end
 
@@ -115,7 +146,7 @@ if $PROGRAM_NAME == __FILE__
     puts IssueChange.staged.select { |c| c["after"] && c["path"].match?(IssueChange::TEST) && c["path"].start_with?(dir) }.map { |c| c["path"].delete_prefix(dir) }
   when "shown"
     text = File.file?(args.fetch(0)) ? File.read(args[0], encoding: "UTF-8") : ""
-    puts JSON.generate(IssueChange.shown(IssuePlan.structured(text)))
+    puts JSON.generate(IssueChange.shown(IssuePlan.structured(text)) { |file| IssueChange.committed(file) })
   when "title" then puts IssueChange.pr_title(json.(args.fetch(0)))
   when "body" then print IssueChange.pr_body(Integer(args.fetch(0)), json.(args.fetch(1)), json.(args.fetch(2)), Integer(args.fetch(3)))
   else abort "usage: issue_change.rb inspect|areas|tests|shown|title|body"
