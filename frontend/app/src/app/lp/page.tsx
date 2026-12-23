@@ -58,11 +58,9 @@ export default function Lp() {
               </li>
             </ul>
           </nav>
-          <button className={styles.loginButton}>
-            <Link className={styles.loginButtonLink} href="/login">
-              ログイン
-            </Link>
-          </button>
+          <Link className={styles.loginButton} href="/login">
+            ログイン
+          </Link>
         </div>
       </header>
 

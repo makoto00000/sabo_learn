@@ -20,4 +20,15 @@ describe("Lp", () => {
 
     expect(decodeURIComponent(src ?? "")).toContain(path);
   });
+
+  it("PC用ヘッダーの「ログイン」は、buttonに入っていない /login へのリンクである", () => {
+    render(<Lp />);
+
+    // headerは、PC用、スマホ用の順に並んでいる
+    const [pcHeader] = screen.getAllByRole("banner");
+    const login = within(pcHeader).getByRole("link", { name: "ログイン" });
+
+    expect(login).toHaveAttribute("href", "/login");
+    expect(login.closest("button")).toBeNull();
+  });
 });
