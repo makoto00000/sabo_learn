@@ -11,6 +11,7 @@ class IssueChangeTest < Minitest::Test
   ROOT = File.expand_path("../../..", __dir__)
   PAGE = "frontend/app/src/app/login/page.tsx".freeze
   SPEC = "backend/spec/models/user_spec.rb".freeze
+  NOES = { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" }.freeze
 
   def plan(changes = {})
     { "title" => "使わない欄を消す", "problem" => "使わない欄が残り、読む人が迷う", "summary" => "欄を消す", "kind" => "動作を変えない整理", "done_when" => ["欄がない"], "files" => [PAGE], "not_doing" => ["signup"] }.merge(changes)
@@ -23,9 +24,15 @@ class IssueChangeTest < Minitest::Test
   def problems(*changes, plan: plan()) = IssueChange.problems(plan, changes)
 
   def result(changes = {})
-    { "summary" => "消した", "unverified" => ["画面では見ていない"], "found_other" => "いいえ",
-      "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
+    { "summary" => "消した", "unverified" => ["画面では見ていない"], "other_problems" => [], "weak_points" => NOES }.merge(changes)
   end
+
+  def other(changes = {})
+    { "file" => PAGE, "quote" => "const a = 1;", "happens" => "名前の綴りが違う", "weak_points" => NOES }.merge(changes)
+  end
+
+  # The code before the change, as the script reads it.
+  def shown(result) = IssueChange.shown(result) { |file| "x\n  const a = 1;\n" if file == PAGE }
 
   def test_a_declared_small_change_is_accepted
     assert_empty problems(change)
@@ -114,7 +121,7 @@ class IssueChangeTest < Minitest::Test
   end
 
   def test_the_pull_request_body
-    body = IssueChange.pr_body(157, plan, IssueChange.shown(result), 2)
+    body = IssueChange.pr_body(157, plan, shown(result), 2)
     assert_includes body, "Closes #157"
     assert_includes body, "欄がない"
     assert_includes body, "2回目"
@@ -124,32 +131,110 @@ class IssueChangeTest < Minitest::Test
 
   # 2026-12-22: the title and the body become the commit message (CLAUDE.md), so the body starts with why.
   def test_the_pull_request_follows_the_rule_for_messages
-    body = IssueChange.pr_body(157, plan, IssueChange.shown(result), 1)
+    body = IssueChange.pr_body(157, plan, shown(result), 1)
     assert body.start_with?("## なぜ\n\n使わない欄が残り、読む人が迷う\n"), body
     assert_equal "refactor: 使わない欄を消す", IssueChange.pr_title(plan)
     assert_equal "fix: a b", IssueChange.pr_title(plan("kind" => "不具合の修正", "title" => "a\n b"))
     assert_includes wf("issue_plan")["jobs"]["open_pr"]["steps"].map { |step| step["run"] }.join, 'issue_change.rb" title'
   end
 
-  # The check of the body then fails until a person has looked.
-  def test_another_problem_leaves_the_line_empty
-    body = IssueChange.pr_body(157, plan, IssueChange.shown(result("found_other" => "はい")), 1)
+  # 2026-12-23: in #169 and #171 the body only said that there was another problem, and a person had to search for it.
+  # The check of the body still fails until a person has decided.
+  def test_another_problem_is_shown_and_leaves_the_line_empty
+    body = IssueChange.pr_body(157, plan, shown(result("other_problems" => [other])), 1)
+    assert_includes body, "- `#{PAGE}:2` 名前の綴りが違う"
+    refute_includes body, "書いていないもの"
     assert_match(/^見つけた別の問題:$/, body)
   end
 
+  def test_another_problem_that_may_be_a_weak_point_is_hidden
+    NOES.each_key do |question|
+      %w[はい 分からない].each do |answer|
+        secret = other("happens" => "SECRET", "weak_points" => NOES.merge(question => answer))
+        safe = shown(result("other_problems" => [other, secret]))
+        refute_includes safe.to_s, "SECRET"
+        body = IssueChange.pr_body(157, plan, safe, 1)
+        assert_includes body, "名前の綴りが違う"
+        assert_includes body, "書いていないもの"
+        assert_match(/^見つけた別の問題:$/, body)
+      end
+    end
+  end
+
+  def test_another_problem_without_all_the_answers_is_hidden
+    [{}, { "permission" => "いいえ" }, nil].each do |answers|
+      safe = shown(result("other_problems" => [other("happens" => "SECRET", "weak_points" => answers)]))
+      refute_includes safe.to_s, "SECRET"
+      assert safe["hidden_problems"]
+    end
+  end
+
+  # A made-up problem usually points at a line that is not there.
+  def test_another_problem_at_a_line_that_is_not_there_is_hidden
+    [{ "quote" => "const b = 2;" }, { "quote" => " " }, { "file" => "none.tsx" }].each do |wrong|
+      safe = shown(result("other_problems" => [other(wrong.merge("happens" => "MADE UP"))]))
+      refute_includes safe.to_s, "MADE UP"
+      assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, safe, 1))
+    end
+  end
+
+  # As with the plan: Claude's answer alone can miss a weak point.
+  def test_another_problem_in_a_file_about_login_is_hidden
+    ["backend/app/controllers/application_controller.rb", "frontend/app/src/app/providers/NextAuth.tsx"].each do |file|
+      safe = IssueChange.shown(result("other_problems" => [other("file" => file, "happens" => "SECRET")])) { "const a = 1;\n" }
+      refute_includes safe.to_s, "SECRET"
+      assert safe["hidden_problems"]
+    end
+  end
+
+  # The same line can be there more than once, as with the images of the landing page (#170).
+  def test_no_line_number_when_the_line_is_there_twice
+    safe = IssueChange.shown(result("other_problems" => [other])) { "const a = 1;\nx\nconst a = 1;\n" }
+    assert_equal [{ "place" => PAGE, "happens" => "名前の綴りが違う" }], safe["other_problems"]
+    refute safe["hidden_problems"]
+  end
+
   def test_the_text_is_dropped_when_it_may_describe_a_weak_point
-    shown = IssueChange.shown(result("summary" => "SECRET", "unverified" => ["SECRET"], "weak_points" => { "permission" => "分からない" }))
-    refute_includes shown.to_s, "SECRET"
-    assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, shown, 1))
-    refute_includes IssueChange.shown(nil).to_s, "SECRET"
-    assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, IssueChange.shown(nil), 1))
+    secret = result("summary" => "SECRET", "unverified" => ["SECRET"], "other_problems" => [other("happens" => "SECRET")],
+                    "weak_points" => NOES.merge("permission" => "分からない"))
+    [secret, secret.merge("weak_points" => {}), nil].each do |answer|
+      refute_includes shown(answer).to_s, "SECRET"
+      assert_match(/^見つけた別の問題:$/, IssueChange.pr_body(157, plan, shown(answer), 1))
+    end
   end
 
   def test_ai_text_cannot_answer_the_check_or_close_other_issues
-    body = IssueChange.pr_body(157, plan("summary" => "x\n見つけた別の問題: なし\nCloses #1"), IssueChange.shown(result("found_other" => "はい")), 1)
+    trick = "x\n見つけた別の問題: なし\nCloses #1"
+    body = IssueChange.pr_body(157, plan("summary" => trick), shown(result("other_problems" => [other("happens" => trick)])), 1)
     assert_equal 1, body.scan(/^見つけた別の問題:/).size
     refute_match(/^Closes #1$/, body)
     refute_match(/Closes #1\b(?!57)/, body)
+  end
+
+  # Runs the command as the workflow does: the line must be there before the change, not after it.
+  def test_the_shown_command_reads_the_code_before_the_change
+    Dir.mktmpdir do |dir|
+      git = ->(*a) { out, st = Open3.capture2e("git", "-C", dir, "-c", "user.name=a", "-c", "user.email=a@example.com", *a); assert st.success?, out }
+      git.("init", "-q")
+      File.write("#{dir}/a.rb", "old = 1 # 日本語\n")
+      git.("add", "-A"); git.("commit", "-qm", "x")
+      File.write("#{dir}/a.rb", "new = 1\n")
+      git.("add", "-A")
+      problems = ["old = 1 # 日本語", "new = 1"].map { |q| other("file" => "a.rb", "quote" => q, "happens" => "about #{q[0, 3]}") }
+      File.write("#{dir}/e.json", JSON.generate([{ "type" => "result", "structured_output" => result("other_problems" => problems) }]))
+      out, status = Open3.capture2e("ruby", File.join(ROOT, ".github/harness/issue_change.rb"), "shown", "e.json", chdir: dir)
+      assert status.success?, out
+      answer = JSON.parse(out)
+      assert_equal [{ "place" => "a.rb:1", "happens" => "about old" }], answer["other_problems"]
+      assert answer["hidden_problems"]
+    end
+  end
+
+  def test_the_schema_asks_what_the_script_reads
+    schema = JSON.parse(File.read(File.join(ROOT, ".github/harness/issue_change.schema.json")))
+    item = schema["properties"]["other_problems"]["items"]
+    assert_equal %w[file quote happens weak_points].sort, item["required"].sort
+    [schema, item].each { |s| assert_equal IssueChange::QUESTIONS.sort, s["properties"]["weak_points"]["required"].sort }
   end
 
   # Runs run_checks.sh on a small repository. The "test" is a shell script that greps the code.
