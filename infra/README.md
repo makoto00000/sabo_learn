@@ -1,23 +1,23 @@
 # infra
 
-Cloudflareに置くものを、コードで管理する。
+Cloudflareで動かすものは、すべてTerraform（`main.tf`）で作り、Terraformで片付ける。
 
-| 管理するもの | どこに書くか | 何が反映するか |
-|---|---|---|
-| データベース（D1）そのもの | `infra/main.tf` | Terraform |
-| データベースの中の表 | `error-receiver/migrations/` | Wrangler |
-| Workerのコードと設定 | `error-receiver/src/`、`error-receiver/wrangler.jsonc` | Wrangler |
-| Workerに渡す2つの鍵 | GitHubのsecrets | Wrangler |
+| Terraformが管理するもの | もとになるファイル |
+|---|---|
+| データベース（D1） | `infra/main.tf` |
+| データベースの中の表 | `error-receiver/migrations/`。表を扱うリソースがないので、`terraform apply` の中からWranglerを呼ぶ |
+| Workerの設定、コード、公開 | `infra/main.tf`、`error-receiver/src/` |
 
-鍵をTerraformに渡さないのは、Terraformが管理のために持つファイル（state）に値が残るのを避けるため。stateはCloudflareのR2に置く。
+`terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出して止まり、人が承認すると反映する。
 
 ## 変えるとき
 
-1. 上のファイルをPRで変える。`infra/` の変更は、CIが書き方を検査する
-2. `develop` にマージすると、Actionsの「Cloudflare Deploy」が動き、変更の予定を実行結果に出して止まる
-3. 予定を見て承認すると、反映して、公開したWorkerから一覧を読めることまで確かめる
+1. 上のファイルをPRで変え、`develop` にマージする
+2. 「Cloudflare Deploy」の実行結果で予定を見て、承認する
 
-データベースの作り直しになる変更は、中のデータが消えるので、Terraformが失敗させる。ただし、`main.tf` から定義ごと消した場合は止まらず、予定に `delete` と出る。承認の前に必ず見る。
+データベースが消える変更は、承認の前に失敗する。消せるのは、下の `down` だけ。
+
+`terraform_data.tables` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。
 
 ## まとめて作る
 
@@ -33,23 +33,12 @@ infra/setup.sh up
 ```
 
 1. ブラウザが開くので、Cloudflareの操作を許可する
-2. バケット、トークン、GitHubのenvironmentと鍵が作られ、最初のデプロイが始まる
-3. 表示されたページで予定を見て承認する。データベース、表、Workerができ、`完了` と出れば終わり
+2. Terraformを動かすための準備が済み、`terraform apply` が始まる
+3. 表示されたページで予定を見て承認する。`完了` と出れば終わり
 
 途中で止まったら、出ている理由を直して、もう一度動かす。すでにあるものは使い、トークンと鍵は新しいものに替える。
 
-- 動かすのは人が行う。動いている間はCloudflareにログインしているので、AIには任せない。終わるとログアウトする
-- トークンと鍵は表示せず、そのままGitHubに登録する。手元のbackendから送るのに使う鍵だけは、`infra/sender.env` にも書く（コミットされない）。トークンの期限は1年で、切れる前にもう一度 `up` を動かす
-
-| 作るもの | 名前 |
-|---|---|
-| R2のバケット | `sabo-learn-tfstate` |
-| 予定を出すトークン（読み取りだけ） | `sabo-learn-plan`：D1 Read、Workers R2 Storage Read |
-| 反映するトークン | `sabo-learn-deploy`：D1 Write、Workers R2 Storage Write、Workers Scripts Write |
-| environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
-| environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN`、`ERROR_RECEIVER_INGEST_KEY` |
-| Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
-| Repository variables | `CLOUDFLARE_DEPLOY` |
+動かすのは人が行う。動いている間はCloudflareにログインしているので、AIには任せない。ログインは、使い終わるとすぐに終了する。
 
 ## まとめて片付ける
 
@@ -57,8 +46,26 @@ infra/setup.sh up
 infra/setup.sh down
 ```
 
-上の表のものと、データベース、Workerを消す。保存したエラーも消え、元に戻せない。確認で `delete` と入力するまでは何も消さない。
-
-`terraform destroy` を使わないのは、Terraformが管理するのはデータベースだけで、間違って消さないための設定もあるため。
+1. 確認で `delete` と入力する。ここまでは何も消えない
+2. `terraform destroy` の予定が出るので、表示されたページで承認する。Workerとデータベースが、保存したエラーごと消える
+3. ブラウザでCloudflareの操作を許可すると、`up` で準備したものも消える
 
 残るのは、CloudflareのアカウントとR2の契約だけ。契約もやめるときは、Cloudflareの画面で解約する。
+
+## Terraformの外にあるもの
+
+Terraformが動く前に要るものは、Terraformでは作れない。`setup.sh` が作り、消す。
+
+| もの | 名前 |
+|---|---|
+| Terraformの記録（state）を置くR2のバケット | `sabo-learn-tfstate` |
+| 予定を出すトークン（読み取りだけ） | `sabo-learn-plan`：D1、Workers R2 Storage、Workers ScriptsのRead |
+| 反映するトークン | `sabo-learn-deploy`：同じ3つのWrite |
+| environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
+| environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN` |
+| Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
+| Repository variables | `ERROR_RECEIVER_INGEST_KEY_SHA256`、`ERROR_RECEIVER_READ_KEY_SHA256`、`CLOUDFLARE_DEPLOY` |
+
+- stateには値がそのまま残るので、トークンと鍵はTerraformに渡さない。Workerに渡すのは鍵のハッシュで、Workerは届いた鍵のハッシュと比べる
+- エラーを送る鍵は、手元の `infra/sender.env` だけに置く（コミットされない）
+- トークンの期限は1年。切れる前にもう一度 `up` を動かす

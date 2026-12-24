@@ -20,12 +20,10 @@ class InfraSetupTest < Minitest::Test
         "accounts list") echo '[{"id":"acc"}]' ;;
         "r2 buckets list"*) [ -z "$NO_R2" ] || exit 1; echo '{"buckets":[{"name":"sabo-learn-tfstate"},{"name":"sabo-learn-tfstate-2"}]}' ;;
         "r2 objects list"*) echo '[{"key":"terraform.tfstate"}]' ;;
-        "accounts tokens permission-groups list") echo '[{"id":"1","name":"D1 Read"},{"id":"2","name":"D1 Write"},{"id":"3","name":"Workers R2 Storage Read"},{"id":"4","name":"Workers R2 Storage Write"},{"id":"5","name":"Workers Scripts Write"}]' ;;
+        "accounts tokens permission-groups list") echo '[{"id":"1","name":"D1 Read"},{"id":"2","name":"D1 Write"},{"id":"3","name":"Workers R2 Storage Read"},{"id":"4","name":"Workers R2 Storage Write"},{"id":"5","name":"Workers Scripts Write"},{"id":"6","name":"Workers Scripts Read"}]' ;;
         "accounts tokens list"*) echo '[{"id":"old","name":"sabo-learn-plan"},{"id":"other","name":"other"}]' ;;
         "accounts tokens create"*) echo '{"value":"cfat_SECRET"}' ;;
-        "workers list"*) echo '[{"id":"w1","name":"error-receiver"},{"id":"w2","name":"other"}]' ;;
-        "d1 list"*) echo '[{"uuid":"d1","name":"error-receiver"},{"uuid":"d2","name":"error-receiver-2"}]' ;;
-        "workers delete"*) [ -z "$WORKER_STAYS" ] || exit 1 ;;
+        "r2 objects delete"*) [ -z "$STATE_STAYS" ] || exit 1 ;;
       esac
     SH
     "gh" => <<~'SH',
@@ -36,8 +34,10 @@ class InfraSetupTest < Minitest::Test
         *deployment-branch-policies*) echo develop ;;
         "api repos/makoto00000/sabo_learn/environments/cloudflare --jq"*) echo "${REVIEWERS-1}" ;;
         "api repos/makoto00000/sabo_learn/environments --jq"*) printf 'cloudflare\ncloudflare-plan\n' ;;
-        "variable list"*) echo CLOUDFLARE_DEPLOY ;;
-        "secret list"*) echo ERROR_RECEIVER_URL ;;
+        "variable list"*) [ -n "$NEVER_DEPLOYED" ] || echo CLOUDFLARE_DEPLOY ;;
+        "secret list"*ERROR_RECEIVER_URL*) echo ERROR_RECEIVER_URL ;;
+        "secret list"*) echo ERROR_RECEIVER_READ_KEY ;;
+        "run watch"*) exit "${RUN_FAILS:-0}" ;;
         "run list"*status,url*) echo "$RUNNING" ;;
         "run list"*workflow_dispatch*) echo 8 ;;
         "run list"*) echo 7 ;;
@@ -46,7 +46,7 @@ class InfraSetupTest < Minitest::Test
     SH
     "curl" => "cat > /dev/null; echo '{\"result\":{\"subdomain\":\"sub\"}}'",
     "node" => "echo 2027-01-01T00:00:00Z",
-    "openssl" => "echo KEY_SECRET"
+    "openssl" => %(if [ "$1" = rand ]; then echo KEY_SECRET; else cat > /dev/null; echo "hash *stdin"; fi)
   }.freeze
 
   def run_setup(command, input: "", env: {})
@@ -82,8 +82,12 @@ class InfraSetupTest < Minitest::Test
 
   def test_up_registers_everything_that_the_workflow_reads
     _, _, calls = run_setup("up")
-    used = File.read("#{ROOT}/.github/workflows/cloudflare_deploy.yml").scan(/secrets\.(\w+)/).flatten.uniq.sort
-    assert_empty used - calls.filter_map { |c| c[/secret set (\w+)/, 1] }
+    workflow = File.read("#{ROOT}/.github/workflows/cloudflare_deploy.yml")
+    %w[secret var].each do |kind|
+      used = workflow.scan(/\b#{kind}s\.(\w+)/).flatten.uniq
+      refute_empty used
+      assert_empty used - calls.filter_map { |c| c[/#{kind}(?:iable)? set (\w+)/, 1] }
+    end
   end
 
   def test_up_stops_when_no_one_has_to_approve
@@ -103,11 +107,34 @@ class InfraSetupTest < Minitest::Test
   def test_down_removes_only_what_belongs_to_this_project
     ok, output, calls = run_setup("down", input: "delete\n")
     assert ok, output
-    assert_equal ["cf accounts tokens delete old --force", "cf d1 delete d1 --force", "cf r2 buckets delete sabo-learn-tfstate --force",
-                  "cf r2 objects delete terraform.tfstate --bucket-name sabo-learn-tfstate --force", "cf workers delete w1 --force"],
+    assert_equal ["cf accounts tokens delete old --force", "cf r2 buckets delete sabo-learn-tfstate --force",
+                  "cf r2 objects delete terraform.tfstate --bucket-name sabo-learn-tfstate --force"],
                  calls.grep(/^cf .* delete /).sort
     assert_equal 2, calls.grep(/--method DELETE/).size
     assert_equal "cf auth logout", calls.last
+  end
+
+  # The state says what Terraform made. Without it, or without the token, nothing could be destroyed any more.
+  def test_down_has_terraform_destroy_before_removing_what_it_needs
+    _, _, calls = run_setup("down", input: "delete\n")
+    destroyed = position(calls, "run watch")
+    assert_operator position(calls, "-f destroy=true"), :<, destroyed
+    ["variable delete", "--method DELETE", "secret delete ERROR_RECEIVER_READ_KEY", "r2 objects delete", "tokens delete"].each do |removal|
+      assert_operator destroyed, :<, position(calls, removal), removal
+    end
+  end
+
+  def test_down_keeps_everything_when_destroying_fails
+    ok, _, calls = run_setup("down", input: "delete\n", env: { "RUN_FAILS" => "1" })
+    refute ok
+    assert_equal ["gh secret delete ERROR_RECEIVER_URL --repo makoto00000/sabo_learn"], calls.grep(/ delete |DELETE/)
+  end
+
+  def test_down_does_not_start_terraform_when_it_never_ran
+    ok, output, calls = run_setup("down", input: "delete\n", env: { "NEVER_DEPLOYED" => "1" })
+    assert ok, output
+    assert_empty calls.grep(/workflow run/)
+    position(calls, "cf r2 buckets delete")
   end
 
   def test_down_does_nothing_without_the_word
@@ -119,10 +146,10 @@ class InfraSetupTest < Minitest::Test
   end
 
   def test_down_goes_on_and_reports_when_something_stays
-    ok, output, calls = run_setup("down", input: "delete\n", env: { "WORKER_STAYS" => "1" })
+    ok, output, calls = run_setup("down", input: "delete\n", env: { "STATE_STAYS" => "1" })
     refute ok
-    assert_includes output, "Worker: 消せなかった"
-    position(calls, "cf r2 buckets delete")
+    assert_includes output, "バケットの中身: 消せなかった"
+    position(calls, "cf accounts tokens delete")
   end
 
   def test_neither_starts_during_a_deploy

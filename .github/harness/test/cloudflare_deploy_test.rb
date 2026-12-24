@@ -6,7 +6,7 @@ require "yaml"
 class CloudflareDeployTest < Minitest::Test
   DIR = File.expand_path("../../workflows", __dir__)
   FILE = "cloudflare_deploy.yml".freeze
-  WRITE = %w[CLOUDFLARE_API_TOKEN ERROR_RECEIVER_INGEST_KEY].freeze
+  WRITE = "CLOUDFLARE_API_TOKEN".freeze
   READ = "CLOUDFLARE_READ_TOKEN".freeze
 
   # [workflow, job, content of the job] of every job that names the secret
@@ -19,10 +19,8 @@ class CloudflareDeployTest < Minitest::Test
   def deploy = YAML.load_file("#{DIR}/#{FILE}")
 
   def test_only_the_approved_job_gets_what_can_change_cloudflare
-    WRITE.each do |secret|
-      assert_equal [[FILE, "apply"]], users(secret).map { |f, j, _| [f, j] }, secret
-      assert_equal "cloudflare", users(secret).first.last["environment"], secret
-    end
+    assert_equal [[FILE, "apply"]], users(WRITE).map { |f, j, _| [f, j] }
+    assert_equal "cloudflare", deploy["jobs"]["apply"]["environment"]
   end
 
   def test_only_the_plan_gets_the_reading_token
@@ -36,6 +34,16 @@ class CloudflareDeployTest < Minitest::Test
       workflow = YAML.load_file(path)
       refute_includes workflow.reject { |k, _| k == "jobs" }.to_s, "secrets.", path
       refute_match(/secrets: *inherit|toJSON\(secrets\)|secrets\[/, File.read(path), path)
+    end
+  end
+
+  # What is installed from npm must not see a token, except wrangler when Terraform changes the tables.
+  def test_the_build_gets_no_token
+    deploy["jobs"].each_value do |job|
+      refute_includes job["env"].to_s, "secrets."
+      build = job["steps"].select { |step| step["run"].to_s.include?("npm") }
+      assert_equal 1, build.size
+      refute_includes build.first.to_s, "secrets."
     end
   end
 

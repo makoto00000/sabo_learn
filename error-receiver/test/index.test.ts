@@ -70,13 +70,14 @@ describe("who may send", () => {
     ["a wrong key of the same length", { authorization: "Bearer test-kez" }],
     ["a longer key", { authorization: "Bearer test-key2" }],
     ["the key without Bearer", { authorization: "test-key" }],
+    ["the hash of the key", { authorization: `Bearer ${env.INGEST_KEY_SHA256}` }],
   ])("refuses %s", async (_name, headers) => {
     expect((await post(event, { headers: headers as Record<string, string> })).status).toBe(401);
     expect(await rows()).toEqual([]);
   });
 
   it.each([undefined, ""])("refuses everyone when its own key is %j", async (key) => {
-    const broken = { ...env, INGEST_KEY: key } as unknown as Env;
+    const broken = { ...env, INGEST_KEY_SHA256: key } as unknown as Env;
     const sent = request(event, { headers: { authorization: `Bearer ${key ?? "undefined"}` } });
     expect((await worker.fetch(sent as Parameters<typeof worker.fetch>[0], broken)).status).toBe(401);
     expect(await rows()).toEqual([]);

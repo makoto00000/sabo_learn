@@ -5,6 +5,9 @@ on:
     branches: [ develop ]
     paths:
       - "infra/**"
+      # main.tf reads these.
+      - "error-receiver/wrangler.jsonc"
+      - "error-receiver/migrations/**"
       - ".github/workflows/infra_test.yml"
 
 permissions:
