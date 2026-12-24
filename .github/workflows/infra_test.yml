@@ -1,0 +1,38 @@
+name: Infra Test
+
+on:
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - "infra/**"
+      - ".github/workflows/infra_test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+
+      - name: format
+        run: terraform fmt -check -diff
+
+      # Checks the files without contacting Cloudflare
+      - name: validate
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
