@@ -1,10 +1,15 @@
 import { type ErrorEvent, isErrorEvent } from "./event";
 
 const MAX_BYTES = 4096;
+const MAX_ROWS = 500;
 
 export default {
   async fetch(request, env): Promise<Response> {
     if (new URL(request.url).pathname !== "/errors") return reply(404, "Not found");
+    // The two keys are separate: the one on the server that sends errors cannot read them.
+    if (request.method === "GET") {
+      return allowed(request, env.READ_KEY) ? Response.json(await list(env.DB)) : reply(401, "Unauthorized");
+    }
     if (request.method !== "POST") return reply(405, "Method not allowed");
     if (!allowed(request, env.INGEST_KEY)) return reply(401, "Unauthorized");
 
@@ -52,4 +57,13 @@ async function save(db: D1Database, event: ErrorEvent): Promise<void> {
     )
     .bind(event.app, event.error_class, event.file, event.method, event.line, event.route, event.detail, event.commit)
     .run();
+}
+
+// total tells the reader when the list was cut.
+async function list(db: D1Database) {
+  const [rows, all] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT * FROM errors ORDER BY last_seen DESC, rowid DESC LIMIT ?").bind(MAX_ROWS),
+    db.prepare("SELECT COUNT(*) AS total FROM errors"),
+  ]);
+  return { total: all?.results[0]?.total, errors: rows?.results };
 }

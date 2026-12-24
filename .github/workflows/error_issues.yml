@@ -1,0 +1,84 @@
+name: Error to Issue
+
+# Once an hour, reads the errors that error-receiver saved and files an issue for each new one.
+# A script decides everything (.github/harness/error_issues.rb); no AI takes part.
+# Until both secrets are set (error-receiver/README.md), it does nothing.
+#
+# To see what it would file:   gh workflow run error_issues.yml
+# To file without waiting:     gh workflow run error_issues.yml -f post=true
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      post:
+        description: File the issues
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Two runs at once would file the same error twice.
+concurrency:
+  group: error-issues
+  cancel-in-progress: false
+
+jobs:
+  file:
+    # Not on forks
+    if: github.repository == 'makoto00000/sabo_learn'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      # The log is public, so neither the address nor the answer is printed: curl's own messages contain the host.
+      - name: Read the errors
+        id: read
+        env:
+          URL: ${{ secrets.ERROR_RECEIVER_URL }}
+          KEY: ${{ secrets.ERROR_RECEIVER_READ_KEY }}
+        run: |
+          if [ -z "$URL" ] && [ -z "$KEY" ]; then
+            echo "error-receiverがまだ設定されていないので、何もしない" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::ERROR_RECEIVER_URL と ERROR_RECEIVER_READ_KEY の片方しか登録されていない"
+            exit 1
+          fi
+          code=$(curl --silent --proto '=https' --max-time 30 --retry 2 --max-filesize 5000000 \
+            --header @- --output "$RUNNER_TEMP/errors.json" --write-out '%{http_code}' "$URL" <<< "Authorization: Bearer $KEY") || code="つながらない"
+          if [ "$code" != 200 ]; then
+            echo "::error::Workerから読めなかった（$code）"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # All of the history, to check that a reported commit is one of ours
+      - uses: actions/checkout@v7
+        if: steps.read.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        if: steps.read.outputs.ready == 'true'
+        with:
+          ruby-version: '3.2'
+
+      - name: File the issues
+        if: steps.read.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+        run: |
+          set -o pipefail
+          options=()
+          if [ "$POST" = "true" ]; then options=(--post); fi
+          ruby .github/harness/error_issues.rb "$RUNNER_TEMP/errors.json" "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

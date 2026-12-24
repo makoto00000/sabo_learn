@@ -21,6 +21,8 @@ const request = (body: unknown, init: RequestInit = {}) =>
     ...init,
   });
 const post = (body: unknown, init?: RequestInit) => exports.default.fetch(request(body, init));
+const list = (key?: string) =>
+  exports.default.fetch("https://example.com/errors", { headers: key ? { authorization: `Bearer ${key}` } : {} });
 const rows = async () => (await env.DB.prepare("SELECT * FROM errors").all()).results;
 
 beforeEach(async () => {
@@ -118,6 +120,43 @@ describe("what may be sent", () => {
 
   it("refuses other paths and methods", async () => {
     expect((await exports.default.fetch("https://example.com/")).status).toBe(404);
-    expect((await exports.default.fetch("https://example.com/errors")).status).toBe(405);
+    expect((await exports.default.fetch("https://example.com/errors", { method: "PUT" })).status).toBe(405);
+  });
+});
+
+describe("reading", () => {
+  it("lists what was saved, the latest first", async () => {
+    await post(event);
+    await env.DB.exec("UPDATE errors SET first_seen = '2026-01-01T00:00:00Z', last_seen = '2026-01-02T00:00:00Z'");
+    await post({ ...event, method: "other" });
+    const response = await list("test-read-key");
+    expect(response.status).toBe(200);
+    const { total, errors } = await response.json<{ total: number; errors: unknown[] }>();
+    expect(total).toBe(2);
+    const { commit, ...same } = event;
+    expect(errors).toEqual([
+      expect.objectContaining({ method: "other" }),
+      { ...same, commit_sha: commit, count: 1, first_seen: "2026-01-01T00:00:00Z", last_seen: "2026-01-02T00:00:00Z" },
+    ]);
+  });
+
+  it("says how many there are when the list is cut", async () => {
+    await env.DB.exec(
+      "INSERT INTO errors (app, error_class, file, method, line) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501) SELECT 'backend', 'E', 'app/a.rb', 'm' || i, 1 FROM n",
+    );
+    const { total, errors } = await (await list("test-read-key")).json<{ total: number; errors: unknown[] }>();
+    expect([total, errors.length]).toEqual([501, 500]);
+  });
+
+  it.each([undefined, "test-read-kez", "test-key"])("refuses the key %s", async (key) => {
+    await post(event);
+    const response = await list(key);
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain("music");
+  });
+
+  it("does not let the reading key send", async () => {
+    expect((await post(event, { headers: { authorization: "Bearer test-read-key" } })).status).toBe(401);
+    expect(await rows()).toEqual([]);
   });
 });

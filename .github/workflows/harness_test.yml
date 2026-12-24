@@ -9,6 +9,7 @@ on:
       - ".github/workflows/dependabot_pr_comment.yml"
       - ".github/workflows/e2e_test.yml"
       - ".github/workflows/found_issues_check.yml"
+      - ".github/workflows/error_issues.yml"
       - ".github/workflows/issue_plan.yml"
       - ".github/workflows/issue_attempt.yml"
       - ".github/pull_request_template.md"
