@@ -39,4 +39,4 @@ curl -H "Authorization: Bearer READ_KEYの値" http://localhost:8787/errors
 
 GitHub Actionsが公開する。準備と手順は [infra/README.md](../infra/README.md) にある。
 
-公開したWorkerに手元のbackendからエラーを送るときは、`backend/.env` の `ERROR_RECEIVER_URL` を公開したURLに、`ERROR_RECEIVER_KEY` を送る鍵の値にする。
+公開したWorkerに手元のbackendからエラーを送るときは、`infra/sender.env` の2行を `backend/.env` に書く。

@@ -28,6 +28,9 @@ jobs:
         with:
           terraform_version: "1.17.3"
 
+      - name: shellcheck
+        run: shellcheck ./*.sh
+
       - name: format
         run: terraform fmt -check -diff
 

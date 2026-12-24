@@ -19,35 +19,46 @@ Cloudflareに置くものを、コードで管理する。
 
 データベースの作り直しになる変更は、中のデータが消えるので、Terraformが失敗させる。ただし、`main.tf` から定義ごと消した場合は止まらず、予定に `delete` と出る。承認の前に必ず見る。
 
-## 最初の準備
+## まとめて作る
 
-1回だけ行う。トークンと鍵は、コミットもAIへの受け渡しもしない。
+先に、画面で次の2つを済ませる。
 
-### Cloudflare
+1. Cloudflareのアカウントを作る
+2. [R2の画面](https://dash.cloudflare.com/?to=/:account/r2/overview)で、利用の手続きをする。[無料枠で使う場合も要る](https://developers.cloudflare.com/r2/get-started/)
 
-1. アカウントを作る
-2. R2を使えるようにし、`sabo-learn-tfstate` という名前のバケットを作る。[無料枠で使う場合も、購入の手続きが要る](https://developers.cloudflare.com/r2/get-started/)
-3. 「Workers & Pages」を開き、「Your subdomain」に `workers.dev` のサブドメインが出ていることを確かめる
-4. 「Account API tokens」で、次の2つのトークンを作る
+あとは、ターミナルで次を動かす。
 
-| 用途 | 権限 |
+```sh
+infra/setup.sh up
+```
+
+1. ブラウザが開くので、Cloudflareの操作を許可する
+2. バケット、トークン、GitHubのenvironmentと鍵が作られ、最初のデプロイが始まる
+3. 表示されたページで予定を見て承認する。データベース、表、Workerができ、`完了` と出れば終わり
+
+途中で止まったら、出ている理由を直して、もう一度動かす。すでにあるものは使い、トークンと鍵は新しいものに替える。
+
+- 動かすのは人が行う。動いている間はCloudflareにログインしているので、AIには任せない。終わるとログアウトする
+- トークンと鍵は表示せず、そのままGitHubに登録する。手元のbackendから送るのに使う鍵だけは、`infra/sender.env` にも書く（コミットされない）。トークンの期限は1年で、切れる前にもう一度 `up` を動かす
+
+| 作るもの | 名前 |
 |---|---|
-| 予定を出す（読み取りだけ） | D1 Read、Workers R2 Storage Read |
-| 反映する | D1 Edit、Workers R2 Storage Edit、Workers Scripts Edit |
+| R2のバケット | `sabo-learn-tfstate` |
+| 予定を出すトークン（読み取りだけ） | `sabo-learn-plan`：D1 Read、Workers R2 Storage Read |
+| 反映するトークン | `sabo-learn-deploy`：D1 Write、Workers R2 Storage Write、Workers Scripts Write |
+| environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
+| environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN`、`ERROR_RECEIVER_INGEST_KEY` |
+| Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
+| Repository variables | `CLOUDFLARE_DEPLOY` |
 
-### GitHub
+## まとめて片付ける
 
-1. Settings → Environmentsで、2つのenvironmentを作る。どちらも、使えるブランチを `develop` だけにする。`cloudflare` には、承認する人（Required reviewers）として自分を入れる
-2. 次の値を登録する。2つの鍵は `openssl rand -hex 32` で別々に作る
+```sh
+infra/setup.sh down
+```
 
-| 登録する場所 | 名前 | 値 |
-|---|---|---|
-| environment `cloudflare-plan` | `CLOUDFLARE_READ_TOKEN` | 読み取りだけのトークン |
-| environment `cloudflare` | `CLOUDFLARE_API_TOKEN` | 反映するトークン |
-| environment `cloudflare` | `ERROR_RECEIVER_INGEST_KEY` | エラーを送る鍵 |
-| Repository secrets | `CLOUDFLARE_ACCOUNT_ID` | CloudflareのアカウントID |
-| Repository secrets | `ERROR_RECEIVER_READ_KEY` | エラーを読む鍵 |
+上の表のものと、データベース、Workerを消す。保存したエラーも消え、元に戻せない。確認で `delete` と入力するまでは何も消さない。
 
-3. Repository variablesに `CLOUDFLARE_DEPLOY` を `true` で登録する。environmentを作る前に登録すると、承認なしで動くおそれがあるので、最後に行う
-4. Actionsの「Cloudflare Deploy」を手で動かし、予定を見て承認する
-5. 公開できたら、Repository secretsに `ERROR_RECEIVER_URL` を `https://error-receiver.（サブドメイン）.workers.dev/errors` で登録する。ここから、保存したエラーが1時間に1回issueになる
+`terraform destroy` を使わないのは、Terraformが管理するのはデータベースだけで、間違って消さないための設定もあるため。
+
+残るのは、CloudflareのアカウントとR2の契約だけ。契約もやめるときは、Cloudflareの画面で解約する。

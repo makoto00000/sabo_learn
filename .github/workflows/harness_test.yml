@@ -8,6 +8,7 @@ on:
       # Some tests check every workflow.
       - ".github/workflows/**"
       - ".github/pull_request_template.md"
+      - "infra/setup.sh"
       - "frontend/app/e2e/**"
 
 permissions:

@@ -12,6 +12,7 @@ on:
     paths:
       - "infra/**"
       - "!infra/README.md"
+      - "!infra/setup.sh"
       - "error-receiver/src/**"
       - "error-receiver/migrations/**"
       - "error-receiver/wrangler.jsonc"
