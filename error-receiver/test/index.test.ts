@@ -1,0 +1,123 @@
+import { env, exports } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import worker from "../src/index";
+
+const event = {
+  app: "backend",
+  error_class: "NoMethodError",
+  file: "app/models/music.rb",
+  line: 12,
+  method: "ref",
+  route: "GET /api/v1/user/music/:id",
+  detail: "undefined method title for nil",
+  commit: "a".repeat(40),
+};
+
+const request = (body: unknown, init: RequestInit = {}) =>
+  new Request("https://example.com/errors", {
+    method: "POST",
+    headers: { authorization: "Bearer test-key" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+    ...init,
+  });
+const post = (body: unknown, init?: RequestInit) => exports.default.fetch(request(body, init));
+const rows = async () => (await env.DB.prepare("SELECT * FROM errors").all()).results;
+
+beforeEach(async () => {
+  await env.DB.exec("DELETE FROM errors");
+});
+
+describe("saving", () => {
+  it("saves one error", async () => {
+    expect((await post(event)).status).toBe(202);
+    const { commit, ...same } = event;
+    expect(await rows()).toEqual([
+      { ...same, commit_sha: commit, count: 1, first_seen: expect.stringMatching(/^\d{4}-.*Z$/), last_seen: expect.any(String) },
+    ]);
+  });
+
+  it("counts the same error in one row and keeps the latest details", async () => {
+    await post(event);
+    await env.DB.exec("UPDATE errors SET first_seen = '2026-01-01T00:00:00Z', last_seen = '2026-01-01T00:00:00Z'");
+    for (let i = 0; i < 8; i++) await post(event);
+    await post({ ...event, line: 20, route: null, detail: null, commit: null });
+    const [row, ...others] = await rows();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ count: 10, line: 20, route: null, detail: null, commit_sha: null, first_seen: "2026-01-01T00:00:00Z" });
+    expect(row?.last_seen).not.toBe("2026-01-01T00:00:00Z");
+  });
+
+  it.each([
+    ["error_class", "ActiveRecord::StatementInvalid"],
+    ["file", "app/models/user.rb"],
+    ["method", "other"],
+  ])("keeps errors apart when %s is different", async (key, value) => {
+    await post(event);
+    await post({ ...event, [key]: value });
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it.each(["valid?", "name=", "[]", "<=>", "+", "<class:Music>", "<main>"])("accepts the Ruby method name %s", async (method) => {
+    expect((await post({ ...event, method })).status).toBe(202);
+  });
+});
+
+describe("who may send", () => {
+  it.each([
+    ["no key", {}],
+    ["a wrong key of the same length", { authorization: "Bearer test-kez" }],
+    ["a longer key", { authorization: "Bearer test-key2" }],
+    ["the key without Bearer", { authorization: "test-key" }],
+  ])("refuses %s", async (_name, headers) => {
+    expect((await post(event, { headers: headers as Record<string, string> })).status).toBe(401);
+    expect(await rows()).toEqual([]);
+  });
+
+  it.each([undefined, ""])("refuses everyone when its own key is %j", async (key) => {
+    const broken = { ...env, INGEST_KEY: key } as unknown as Env;
+    const sent = request(event, { headers: { authorization: `Bearer ${key ?? "undefined"}` } });
+    expect((await worker.fetch(sent as Parameters<typeof worker.fetch>[0], broken)).status).toBe(401);
+    expect(await rows()).toEqual([]);
+  });
+});
+
+describe("what may be sent", () => {
+  const { line: _line, ...withoutLine } = event;
+  it.each([
+    ["text that is not JSON", "{"],
+    ["null", null],
+    ["an array", [event]],
+    ["a missing field", withoutLine],
+    ["an unknown field", { ...event, message: "taro@example.com" }],
+    ["an unknown app", { ...event, app: "other" }],
+    ["a class name with a value in it", { ...event, error_class: "Error for taro@example.com" }],
+    ["an absolute path", { ...event, file: "/Users/taro/app/models/music.rb" }],
+    ["a path that goes up", { ...event, file: "app/../../secret.rb" }],
+    ["a file outside the app", { ...event, file: "vendor/bundle/x.rb" }],
+    ["a line that is text", { ...event, line: "12" }],
+    ["line 0", { ...event, line: 0 }],
+    ["a line with a fraction", { ...event, line: 1.5 }],
+    ["a method with a space", { ...event, method: "ref taro" }],
+    ["a route with a query", { ...event, route: "GET /api/v1/musics?email=taro@example.com" }],
+    ["a route with an id in it", { ...event, route: "GET /api/v1/user/music/42" }],
+    ["a detail in another form", { ...event, detail: "undefined method title for #<User email: taro@example.com>" }],
+    ["a detail with a second line", { ...event, detail: "undefined method title for nil\ntaro@example.com" }],
+    ["a commit that is not a hash", { ...event, commit: "main" }],
+    ["a value that is too long", { ...event, method: "a".repeat(201) }],
+  ])("refuses %s", async (_name, body) => {
+    const response = await post(body);
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain("taro");
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses a body that is too large", async () => {
+    expect((await post(JSON.stringify(event) + " ".repeat(5000))).status).toBe(413);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses other paths and methods", async () => {
+    expect((await exports.default.fetch("https://example.com/")).status).toBe(404);
+    expect((await exports.default.fetch("https://example.com/errors")).status).toBe(405);
+  });
+});

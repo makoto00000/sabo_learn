@@ -1,0 +1,48 @@
+name: Error Receiver Test
+
+on:
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - "error-receiver/**"
+      - ".github/workflows/error_receiver_test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: error-receiver
+    env:
+      WRANGLER_SEND_METRICS: "false"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # wrangler needs Node 22 or later; the other parts of this repository use 21.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: error-receiver/package-lock.json
+
+      - name: install
+        run: npm ci
+
+      - name: type check
+        run: npm run typecheck
+
+      - name: test
+        run: npm test
+
+      # Builds what would be deployed. It does not contact Cloudflare.
+      - name: build
+        run: npx wrangler deploy --dry-run
