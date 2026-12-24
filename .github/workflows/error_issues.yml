@@ -2,7 +2,7 @@ name: Error to Issue
 
 # Once an hour, reads the errors that error-receiver saved and files an issue for each new one.
 # A script decides everything (.github/harness/error_issues.rb); no AI takes part.
-# Until both secrets are set (error-receiver/README.md), it does nothing.
+# Until ERROR_RECEIVER_URL is set, which infra/setup.sh does after the first deploy, it does nothing.
 #
 # To see what it would file:   gh workflow run error_issues.yml
 # To file without waiting:     gh workflow run error_issues.yml -f post=true
@@ -43,12 +43,12 @@ jobs:
           URL: ${{ secrets.ERROR_RECEIVER_URL }}
           KEY: ${{ secrets.ERROR_RECEIVER_READ_KEY }}
         run: |
-          if [ -z "$URL" ] && [ -z "$KEY" ]; then
+          if [ -z "$URL" ]; then
             echo "error-receiverがまだ設定されていないので、何もしない" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if [ -z "$URL" ] || [ -z "$KEY" ]; then
-            echo "::error::ERROR_RECEIVER_URL と ERROR_RECEIVER_READ_KEY の片方しか登録されていない"
+          if [ -z "$KEY" ]; then
+            echo "::error::ERROR_RECEIVER_READ_KEY が登録されていない"
             exit 1
           fi
           code=$(curl --silent --proto '=https' --max-time 30 --retry 2 --max-filesize 5000000 \

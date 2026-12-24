@@ -1,53 +1,71 @@
 # infra
 
-Cloudflareに置くものを、コードで管理する。
+Cloudflareで動かすものは、すべてTerraform（`main.tf`）で作り、Terraformで片付ける。
 
-| 管理するもの | どこに書くか | 何が反映するか |
-|---|---|---|
-| データベース（D1）そのもの | `infra/main.tf` | Terraform |
-| データベースの中の表 | `error-receiver/migrations/` | Wrangler |
-| Workerのコードと設定 | `error-receiver/src/`、`error-receiver/wrangler.jsonc` | Wrangler |
-| Workerに渡す2つの鍵 | GitHubのsecrets | Wrangler |
+| Terraformが管理するもの | もとになるファイル |
+|---|---|
+| データベース（D1） | `infra/main.tf` |
+| データベースの中の表 | `error-receiver/migrations/`。表を扱うリソースがないので、`terraform apply` の中からWranglerを呼ぶ |
+| Workerの設定、コード、公開 | `infra/main.tf`、`error-receiver/src/` |
 
-鍵をTerraformに渡さないのは、Terraformが管理のために持つファイル（state）に値が残るのを避けるため。stateはCloudflareのR2に置く。
+`terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出して止まり、人が承認すると反映する。
 
 ## 変えるとき
 
-1. 上のファイルをPRで変える。`infra/` の変更は、CIが書き方を検査する
-2. `develop` にマージすると、Actionsの「Cloudflare Deploy」が動き、変更の予定を実行結果に出して止まる
-3. 予定を見て承認すると、反映して、公開したWorkerから一覧を読めることまで確かめる
+1. 上のファイルをPRで変え、`develop` にマージする
+2. 「Cloudflare Deploy」の実行結果で予定を見て、承認する
 
-データベースの作り直しになる変更は、中のデータが消えるので、Terraformが失敗させる。ただし、`main.tf` から定義ごと消した場合は止まらず、予定に `delete` と出る。承認の前に必ず見る。
+データベースが消える変更は、承認の前に失敗する。消せるのは、下の `down` だけ。
 
-## 最初の準備
+`terraform_data.tables` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。
 
-1回だけ行う。トークンと鍵は、コミットもAIへの受け渡しもしない。
+## まとめて作る
 
-### Cloudflare
+先に、画面で次の2つを済ませる。
 
-1. アカウントを作る
-2. R2を使えるようにし、`sabo-learn-tfstate` という名前のバケットを作る。[無料枠で使う場合も、購入の手続きが要る](https://developers.cloudflare.com/r2/get-started/)
-3. 「Workers & Pages」を開き、「Your subdomain」に `workers.dev` のサブドメインが出ていることを確かめる
-4. 「Account API tokens」で、次の2つのトークンを作る
+1. Cloudflareのアカウントを作る
+2. [R2の画面](https://dash.cloudflare.com/?to=/:account/r2/overview)で、利用の手続きをする。[無料枠で使う場合も要る](https://developers.cloudflare.com/r2/get-started/)
 
-| 用途 | 権限 |
+あとは、ターミナルで次を動かす。
+
+```sh
+infra/setup.sh up
+```
+
+1. ブラウザが開くので、Cloudflareの操作を許可する
+2. Terraformを動かすための準備が済み、`terraform apply` が始まる
+3. 表示されたページで予定を見て承認する。`完了` と出れば終わり
+
+途中で止まったら、出ている理由を直して、もう一度動かす。すでにあるものは使い、トークンと鍵は新しいものに替える。
+
+動かすのは人が行う。動いている間はCloudflareにログインしているので、AIには任せない。ログインは、使い終わるとすぐに終了する。
+
+## まとめて片付ける
+
+```sh
+infra/setup.sh down
+```
+
+1. 確認で `delete` と入力する。ここまでは何も消えない
+2. `terraform destroy` の予定が出るので、表示されたページで承認する。Workerとデータベースが、保存したエラーごと消える
+3. ブラウザでCloudflareの操作を許可すると、`up` で準備したものも消える
+
+残るのは、CloudflareのアカウントとR2の契約だけ。契約もやめるときは、Cloudflareの画面で解約する。
+
+## Terraformの外にあるもの
+
+Terraformが動く前に要るものは、Terraformでは作れない。`setup.sh` が作り、消す。
+
+| もの | 名前 |
 |---|---|
-| 予定を出す（読み取りだけ） | D1 Read、Workers R2 Storage Read |
-| 反映する | D1 Edit、Workers R2 Storage Edit、Workers Scripts Edit |
+| Terraformの記録（state）を置くR2のバケット | `sabo-learn-tfstate` |
+| 予定を出すトークン（読み取りだけ） | `sabo-learn-plan`：D1、Workers R2 Storage、Workers ScriptsのRead |
+| 反映するトークン | `sabo-learn-deploy`：同じ3つのWrite |
+| environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
+| environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN` |
+| Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
+| Repository variables | `ERROR_RECEIVER_INGEST_KEY_SHA256`、`ERROR_RECEIVER_READ_KEY_SHA256`、`CLOUDFLARE_DEPLOY` |
 
-### GitHub
-
-1. Settings → Environmentsで、2つのenvironmentを作る。どちらも、使えるブランチを `develop` だけにする。`cloudflare` には、承認する人（Required reviewers）として自分を入れる
-2. 次の値を登録する。2つの鍵は `openssl rand -hex 32` で別々に作る
-
-| 登録する場所 | 名前 | 値 |
-|---|---|---|
-| environment `cloudflare-plan` | `CLOUDFLARE_READ_TOKEN` | 読み取りだけのトークン |
-| environment `cloudflare` | `CLOUDFLARE_API_TOKEN` | 反映するトークン |
-| environment `cloudflare` | `ERROR_RECEIVER_INGEST_KEY` | エラーを送る鍵 |
-| Repository secrets | `CLOUDFLARE_ACCOUNT_ID` | CloudflareのアカウントID |
-| Repository secrets | `ERROR_RECEIVER_READ_KEY` | エラーを読む鍵 |
-
-3. Repository variablesに `CLOUDFLARE_DEPLOY` を `true` で登録する。environmentを作る前に登録すると、承認なしで動くおそれがあるので、最後に行う
-4. Actionsの「Cloudflare Deploy」を手で動かし、予定を見て承認する
-5. 公開できたら、Repository secretsに `ERROR_RECEIVER_URL` を `https://error-receiver.（サブドメイン）.workers.dev/errors` で登録する。ここから、保存したエラーが1時間に1回issueになる
+- stateには値がそのまま残るので、トークンと鍵はTerraformに渡さない。Workerに渡すのは鍵のハッシュで、Workerは届いた鍵のハッシュと比べる
+- エラーを送る鍵は、手元の `infra/sender.env` だけに置く（コミットされない）
+- トークンの期限は1年。切れる前にもう一度 `up` を動かす

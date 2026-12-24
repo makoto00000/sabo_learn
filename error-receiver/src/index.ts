@@ -8,10 +8,10 @@ export default {
     if (new URL(request.url).pathname !== "/errors") return reply(404, "Not found");
     // The two keys are separate: the one on the server that sends errors cannot read them.
     if (request.method === "GET") {
-      return allowed(request, env.READ_KEY) ? Response.json(await list(env.DB)) : reply(401, "Unauthorized");
+      return (await allowed(request, env.READ_KEY_SHA256)) ? Response.json(await list(env.DB)) : reply(401, "Unauthorized");
     }
     if (request.method !== "POST") return reply(405, "Method not allowed");
-    if (!allowed(request, env.INGEST_KEY)) return reply(401, "Unauthorized");
+    if (!(await allowed(request, env.INGEST_KEY_SHA256))) return reply(401, "Unauthorized");
 
     const body = await request.arrayBuffer();
     if (body.byteLength > MAX_BYTES) return reply(413, "Too large");
@@ -27,15 +27,13 @@ export default {
 
 const reply = (status: number, text: string) => new Response(text, { status });
 
-// Compares in constant time, so that the key cannot be guessed from how long an answer takes.
-function allowed(request: Request, key: string | undefined): boolean {
-  if (!key) return false;
-  const encoder = new TextEncoder();
-  const sent = encoder.encode(request.headers.get("authorization") ?? "");
-  const wanted = encoder.encode(`Bearer ${key}`);
-  return sent.byteLength === wanted.byteLength
-    ? crypto.subtle.timingSafeEqual(sent, wanted)
-    : !crypto.subtle.timingSafeEqual(sent, sent);
+// The Worker knows only the SHA-256 of each key, so that Terraform, which gives it these, never has a key either.
+// A plain hash is enough because the keys are random and long (infra/setup.sh).
+async function allowed(request: Request, wanted: string | undefined): Promise<boolean> {
+  const key = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!key || !/^[0-9a-f]{64}$/.test(wanted ?? "")) return false;
+  const sent = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return crypto.subtle.timingSafeEqual(sent, Uint8Array.from(wanted!.match(/../g)!, (hex) => parseInt(hex, 16)));
 }
 
 function parse(text: string): unknown {

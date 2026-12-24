@@ -2,9 +2,10 @@ name: Cloudflare Deploy
 
 # After a merge that touches what runs on Cloudflare:
 #   plan   shows what Terraform would change, with a token that can only read
-#   apply  waits until a person approves it, then makes the changes, updates the tables and deploys the Worker
-# Setting it up: infra/README.md. Until the variable CLOUDFLARE_DEPLOY is "true", it does nothing.
+#   apply  waits until a person approves it, then makes the changes
+# Setting it up and removing it: infra/README.md. Until the variable CLOUDFLARE_DEPLOY is "true", it does nothing.
 # To run it again without a merge:   gh workflow run cloudflare_deploy.yml
+# To remove everything, infra/setup.sh down runs it with destroy=true.
 
 on:
   push:
@@ -12,11 +13,18 @@ on:
     paths:
       - "infra/**"
       - "!infra/README.md"
+      - "!infra/setup.sh"
       - "error-receiver/src/**"
       - "error-receiver/migrations/**"
       - "error-receiver/wrangler.jsonc"
+      - "error-receiver/package-lock.json"
       - ".github/workflows/cloudflare_deploy.yml"
   workflow_dispatch:
+    inputs:
+      destroy:
+        description: Remove everything that Terraform made, with the saved errors
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +35,11 @@ concurrency:
 
 env:
   TERRAFORM_VERSION: "1.17.3"
+  DESTROY: ${{ inputs.destroy && '-destroy' || '' }}
+  TF_VAR_ingest_key_sha256: ${{ vars.ERROR_RECEIVER_INGEST_KEY_SHA256 }}
+  TF_VAR_read_key_sha256: ${{ vars.ERROR_RECEIVER_READ_KEY_SHA256 }}
+  WRANGLER_SEND_METRICS: "false"
+  WRANGLER_HIDE_BANNER: "true"
 
 jobs:
   plan:
@@ -36,54 +49,6 @@ jobs:
     environment: cloudflare-plan
     outputs:
       changes: ${{ steps.plan.outputs.changes }}
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    defaults:
-      run:
-        working-directory: infra
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-          terraform_wrapper: false
-
-      - name: Get access to the state
-        run: ./credentials.sh
-
-      - name: Init
-        run: terraform init -input=false
-
-      # The reading token cannot write the lock.
-      - name: Plan
-        id: plan
-        run: |
-          changes=$(./plan.sh "$RUNNER_TEMP/plan" -lock=false)
-          { echo "changes<<END_OF_CHANGES"; echo "$changes"; echo "END_OF_CHANGES"; } >> "$GITHUB_OUTPUT"
-          {
-            echo "承認すると、次の変更を反映し、表の定義とWorkerを \`${GITHUB_SHA::7}\` のものにする。"
-            echo
-            echo '```'
-            echo "${changes:-Terraformで変わるものはない}"
-            echo '```'
-            if grep -q delete <<< "$changes"; then echo; echo "**消えるものがある。** データベースを消すと、中のデータも消える。"; fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  apply:
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # This environment has a required reviewer. Its secrets are given only after the approval.
-    environment: cloudflare
-    env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WRANGLER_SEND_METRICS: "false"
-      WRANGLER_HIDE_BANNER: "true"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,82 +58,99 @@ jobs:
         with:
           node-version: 24
 
-      # Before any step that has the token
-      - name: Install wrangler
+      # Before any step that has a token
+      - name: Build the Worker
         working-directory: error-receiver
-        run: npm ci
+        run: npm ci && npm run build
 
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - name: Get access to the state
+      # The reading token cannot write the lock.
+      - name: Plan
+        id: plan
         working-directory: infra
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: ./credentials.sh
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          source ./credentials.sh
+          terraform init -input=false
+          changes=$(./plan.sh "$RUNNER_TEMP/plan" -lock=false ${DESTROY:+"$DESTROY"})
+          { echo "changes<<END_OF_CHANGES"; echo "$changes"; echo "END_OF_CHANGES"; } >> "$GITHUB_OUTPUT"
+          {
+            if [ -n "$DESTROY" ]; then
+              echo "**承認すると、次のものをすべて消す。保存したエラーも消え、元に戻せない。**"
+            else
+              echo "承認すると、次の変更を反映する。"
+            fi
+            echo
+            echo '```'
+            echo "${changes:-変わるものはない}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # This environment has a required reviewer. Its secrets are given only after the approval.
+    environment: cloudflare
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Before any step that has a token
+      - name: Build the Worker
+        working-directory: error-receiver
+        run: npm ci && npm run build
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
 
       - name: Apply what was approved
-        id: apply
         working-directory: infra
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APPROVED: ${{ needs.plan.outputs.changes }}
         run: |
+          set -o pipefail
+          source ./credentials.sh
           terraform init -input=false
-          changes=$(./plan.sh "$RUNNER_TEMP/plan")
+          changes=$(./plan.sh "$RUNNER_TEMP/plan" ${DESTROY:+"$DESTROY"})
           if [ "$changes" != "$APPROVED" ]; then
             echo "::error::承認したあとに、変更の予定が変わった。もう一度動かして、予定を見直す"
             exit 1
           fi
-          terraform apply -input=false "$RUNNER_TEMP/plan"
-          echo "database_id=$(terraform output -raw error_receiver_database_id)" >> "$GITHUB_OUTPUT"
-
-      # wrangler.jsonc has a placeholder, which is enough for running it locally.
-      - name: Put the id of the database in the settings
-        working-directory: error-receiver
-        env:
-          DATABASE_ID: ${{ steps.apply.outputs.database_id }}
-        run: |
-          [[ "$DATABASE_ID" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || { echo "::error::データベースのIDを読めなかった"; exit 1; }
-          sed -i "s/00000000-0000-0000-0000-000000000000/$DATABASE_ID/" wrangler.jsonc
-          grep -q "$DATABASE_ID" wrangler.jsonc
-
-      - name: Update the tables
-        working-directory: error-receiver
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx wrangler d1 migrations apply error-receiver --remote
-
-      # The log is public, so the address of the Worker is left out of it.
-      - name: Deploy the Worker
-        working-directory: error-receiver
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          INGEST_KEY: ${{ secrets.ERROR_RECEIVER_INGEST_KEY }}
-          READ_KEY: ${{ secrets.ERROR_RECEIVER_READ_KEY }}
-          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deploy.ndjson
-        run: |
-          set -o pipefail
-          if [ -z "$INGEST_KEY" ] || [ -z "$READ_KEY" ] || [ "$INGEST_KEY" = "$READ_KEY" ]; then
-            echo "::error::送る鍵と読む鍵を、別の値で登録する"
-            exit 1
+          terraform apply -input=false "$RUNNER_TEMP/plan" 2>&1 | ./hide_address.sh
+          if [ -z "$DESTROY" ]; then
+            url=$(terraform output -raw error_receiver_address)
+            echo "::add-mask::$url"
+            echo "ADDRESS=$url" >> "$GITHUB_ENV"
           fi
-          jq -n '{INGEST_KEY: env.INGEST_KEY, READ_KEY: env.READ_KEY}' > "$RUNNER_TEMP/keys.json"
-          npx wrangler deploy --secrets-file "$RUNNER_TEMP/keys.json" 2>&1 | sed -E 's#[A-Za-z0-9.-]+\.workers\.dev#(address)#g'
 
       # A new address can take some minutes to work.
       - name: Check that it answers
+        if: ${{ !inputs.destroy }}
         env:
           READ_KEY: ${{ secrets.ERROR_RECEIVER_READ_KEY }}
         run: |
-          url=$(jq -rs 'map(select(.type == "deploy")) | last | .targets[0] // empty' "$RUNNER_TEMP/deploy.ndjson")
-          [ -n "$url" ] || { echo "::error::Workerのアドレスが分からない"; exit 1; }
-          echo "::add-mask::$url"
+          [ -n "$ADDRESS" ] || { echo "::error::Workerのアドレスが分からない"; exit 1; }
+          url="https://${ADDRESS#https://}"
           for _ in $(seq 20); do
-            code=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' --header @- "$url/errors" <<< "Authorization: Bearer $READ_KEY") || true
+            code=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' --header @- "${url%/}/errors" <<< "Authorization: Bearer $READ_KEY") || true
             if [ "$code" = 200 ]; then echo "公開したWorkerから、エラーの一覧を読めた" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
             sleep 15
           done

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "wrangler d1 migrations apply error-receiver --local && wrangler dev",
+    "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run"
   },

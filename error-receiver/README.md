@@ -12,13 +12,19 @@
 
 Cloudflareのアカウントは要らない。Node.js 22以上を使う。
 
-1. `error-receiver/.dev.vars` に `INGEST_KEY=好きな文字列` と `READ_KEY=別の文字列` の2行を書く。`INGEST_KEY` は送る鍵、`READ_KEY` は読む鍵
+1. 鍵を2つ決める。`dev-ingest` は送る鍵、`dev-read` は読む鍵の例。Workerに渡すのは鍵ではなくハッシュなので、次のコマンドで `error-receiver/.dev.vars` に書く
+
+```sh
+hash() { printf %s "$1" | openssl dgst -sha256 -r | cut -d' ' -f1; }
+printf 'INGEST_KEY_SHA256=%s\nREAD_KEY_SHA256=%s\n' "$(hash dev-ingest)" "$(hash dev-read)" > error-receiver/.dev.vars
+```
+
 2. `error-receiver` で `npm ci` と `npm run dev` を実行する
 3. `backend/.env` に次の2行を書き、backendを起動し直す
 
 ```sh
 ERROR_RECEIVER_URL=http://host.docker.internal:8787/errors
-ERROR_RECEIVER_KEY=INGEST_KEYと同じ文字列
+ERROR_RECEIVER_KEY=dev-ingest
 ```
 
 保存された内容は、次のコマンドで見られる。
@@ -29,14 +35,14 @@ npx wrangler d1 execute error-receiver --local --command "SELECT * FROM errors"
 
 `ERROR_RECEIVER_URL` がなければ、backendは何も送らない。
 
-Actionsと同じ方法で読むときは、`READ_KEY` を使う。
+Actionsと同じ方法で読むときは、読む鍵を使う。
 
 ```sh
-curl -H "Authorization: Bearer READ_KEYの値" http://localhost:8787/errors
+curl -H "Authorization: Bearer dev-read" http://localhost:8787/errors
 ```
 
 ## Cloudflareに公開する
 
-GitHub Actionsが公開する。準備と手順は [infra/README.md](../infra/README.md) にある。
+GitHub ActionsがTerraformで公開する。準備と手順は [infra/README.md](../infra/README.md) にある。
 
-公開したWorkerに手元のbackendからエラーを送るときは、`backend/.env` の `ERROR_RECEIVER_URL` を公開したURLに、`ERROR_RECEIVER_KEY` を送る鍵の値にする。
+公開したWorkerに手元のbackendからエラーを送るときは、`infra/sender.env` の2行を `backend/.env` に書く。

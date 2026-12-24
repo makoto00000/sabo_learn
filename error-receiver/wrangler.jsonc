@@ -1,11 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // For running it locally, building it and changing its tables. In Cloudflare, Terraform makes it (infra/main.tf),
+  // which reads compatibility_date from here.
   "name": "error-receiver",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  // The id is a placeholder: the deploy workflow puts in the one that Terraform made (infra/).
+  // The id is a placeholder: infra/migrate.sh puts in the one that Terraform made.
   "d1_databases": [
     { "binding": "DB", "database_name": "error-receiver", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
-  "secrets": { "required": ["INGEST_KEY", "READ_KEY"] }
+  "secrets": { "required": ["INGEST_KEY_SHA256", "READ_KEY_SHA256"] }
 }

@@ -5,6 +5,9 @@ on:
     branches: [ develop ]
     paths:
       - "infra/**"
+      # main.tf reads these.
+      - "error-receiver/wrangler.jsonc"
+      - "error-receiver/migrations/**"
       - ".github/workflows/infra_test.yml"
 
 permissions:
@@ -27,6 +30,9 @@ jobs:
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.17.3"
+
+      - name: shellcheck
+        run: shellcheck ./*.sh
 
       - name: format
         run: terraform fmt -check -diff

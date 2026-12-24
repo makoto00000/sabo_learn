@@ -1,3 +1,6 @@
 node_modules
 .terraform/
 *.tfstate*
+
+# The key for sending errors (infra/setup.sh)
+/infra/sender.env
