@@ -9,6 +9,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           INGEST_KEY: "test-key",
+          READ_KEY: "test-read-key",
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
         },
       },
