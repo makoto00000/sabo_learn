@@ -3,7 +3,7 @@
   "name": "error-receiver",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  // The local database is made from this file. Before the first deploy, put the id of the real database here.
+  // The id is a placeholder: the deploy workflow puts in the one that Terraform made (infra/).
   "d1_databases": [
     { "binding": "DB", "database_name": "error-receiver", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
