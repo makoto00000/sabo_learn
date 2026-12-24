@@ -42,7 +42,7 @@ jobs:
 
       - name: Get the change and the logs of the attempt before
         if: inputs.before > 0
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: "*-of-attempt-${{ inputs.before }}"
           path: ${{ runner.temp }}/before
@@ -127,7 +127,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/app/package-lock.json
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: change-of-attempt-${{ inputs.number }}
           path: ${{ runner.temp }}/in
@@ -189,7 +189,7 @@ jobs:
           bundler-cache: true
           working-directory: backend
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: change-of-attempt-${{ inputs.number }}
           path: ${{ runner.temp }}/in
