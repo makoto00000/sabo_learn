@@ -13,6 +13,17 @@ const event = {
   commit: "a".repeat(40),
 };
 
+const apiEvent = {
+  app: "api",
+  error_class: "TypeError",
+  file: "src/shop.ts",
+  line: 12,
+  method: "musicsForSale",
+  route: "GET /api/v1/musics",
+  detail: "Cannot read properties of undefined",
+  commit: "a".repeat(40),
+};
+
 const request = (body: unknown, init: RequestInit = {}) =>
   new Request("https://example.com/errors", {
     method: "POST",
@@ -122,6 +133,44 @@ describe("what may be sent", () => {
   it("refuses other paths and methods", async () => {
     expect((await exports.default.fetch("https://example.com/")).status).toBe(404);
     expect((await exports.default.fetch("https://example.com/errors", { method: "PUT" })).status).toBe(405);
+  });
+});
+
+describe("errors of the API, which come from its Worker and not over the internet", () => {
+  const report = (body: unknown) => exports.Reports.report(body);
+
+  it("saves one error without a key", async () => {
+    expect(await report(apiEvent)).toBe(true);
+    const { commit, ...same } = apiEvent;
+    expect(await rows()).toEqual([expect.objectContaining({ ...same, commit_sha: commit, count: 1 })]);
+  });
+
+  it.each(["$", "_a1", "<anonymous>"])("accepts the JavaScript function name %s", async (method) => {
+    expect(await report({ ...apiEvent, method })).toBe(true);
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["an unknown field", { ...apiEvent, message: "taro@example.com" }],
+    ["the name of something every object has", { ...apiEvent, app: "constructor" }],
+    ["a file of the other app", { ...apiEvent, file: "app/models/music.rb" }],
+    ["a file outside src", { ...apiEvent, file: "node_modules/hono/index.js" }],
+    ["a path that goes up", { ...apiEvent, file: "src/../a.ts" }],
+    ["a function name of the other app", { ...apiEvent, method: "valid?" }],
+    ["a function name with a space", { ...apiEvent, method: "a taro" }],
+    ["a detail with a name in it", { ...apiEvent, detail: "Cannot read properties of undefined (reading 'taro')" }],
+    ["a route with an id in it", { ...apiEvent, route: "GET /api/v1/user/music/42" }],
+  ])("refuses %s", async (_name, body) => {
+    expect(await report(body)).toBe(false);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("cannot be reached from outside without the key", async () => {
+    for (const path of ["/errors", "/Reports", "/report"]) {
+      const response = await exports.default.fetch(`https://example.com${path}`, { method: "POST", body: JSON.stringify(apiEvent) });
+      expect([401, 404]).toContain(response.status);
+    }
+    expect(await rows()).toEqual([]);
   });
 });
 

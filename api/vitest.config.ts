@@ -14,5 +14,6 @@ export default defineConfig({
       },
     })),
   ],
-  test: { setupFiles: ["./test/apply-migrations.ts"] },
+  // built.test.mjs is for npm run test:built.
+  test: { include: ["test/*.test.ts"], setupFiles: ["./test/apply-migrations.ts"] },
 });

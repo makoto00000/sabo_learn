@@ -17,7 +17,7 @@ module IssuePlan
   # Only these have checks that can say whether a change works.
   CHECKED = %r{\A(frontend/app/(?!e2e/)|backend/)}
   # Plans that change these often describe what is weak today. Claude's answer alone can miss it.
-  SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|(application|users)_controller|models/user\.rb|routes\.rb|\Asocket-server/}i
+  SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|(application|users)_controller|models/user\.rb|routes\.rb|\Asocket-server/|\Aapi/src/(index|login|user)\.ts}i
 
   module_function
 

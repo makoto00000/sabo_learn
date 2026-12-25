@@ -7,6 +7,8 @@ on:
       - "api/**"
       # What Rails did (backend/spec/requests/contract_spec.rb)
       - "contract/**"
+      # It takes the errors of the API.
+      - "error-receiver/src/**"
       - ".github/workflows/api_test.yml"
 
 permissions:
@@ -47,4 +49,9 @@ jobs:
 
       # Builds what would be deployed. It does not contact Cloudflare.
       - name: build
-        run: npx wrangler deploy --dry-run
+        run: |
+          npm run build
+          cd ../error-receiver && npm ci && npm run build
+
+      - name: test what was built
+        run: npm run test:built
