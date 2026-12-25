@@ -1,6 +1,6 @@
 # api
 
-`backend/` のAPIを、TypeScriptで書き直してCloudflareのWorkerで動かすもの。フロントエンドは、まだ `backend/` を呼んでいる。
+`backend/` のAPIを、TypeScriptで書き直してCloudflareのWorkerで動かすもの。フロントエンドはこのAPIを呼ぶ。`backend/` は、この後の変更で消す。
 
 | API | 内容 |
 |---|---|
@@ -32,10 +32,24 @@ RECORD=1 bundle exec rspec spec/requests/contract_spec.rb
 
 ## 手元で動かす
 
-Cloudflareのアカウントは要らない。Node.js 22以上を使う。
+Cloudflareのアカウントは要らない。
 
 1. `api/.dev.vars` に `GOOGLE_CLIENT_ID=（GoogleのクライアントID）` を書く
-2. `api` で `npm ci` と `npm run dev` を実行する
+2. リポジトリの直下で `docker compose up api front` を実行し、`https://localhost:4000` を開く
+
+Googleでログインするには、`frontend/app/.env.local` に次の5行も要る。クライアントIDは、1と同じもの。
+
+```sh
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+NEXTAUTH_URL=https://localhost:4000
+NEXT_PUBLIC_ROOT_URL=https://localhost:4000
+NEXTAUTH_SECRET=（好きな文字列）
+```
+
+APIだけを動かすときは、Node.js 22以上を使い、`api` で `npm ci` と `npm run dev` を実行する。データは `api/.wrangler/` に残る。
+
+ブラウザのテスト（`frontend/app/e2e/`）は、`npm run dev:e2e` で動かしたAPIを使う。テスト用のユーザーを作る入口（`test/e2e-server.ts`）が加わるだけで、公開するAPIには入らない。
 
 テストは `npm test`、型の確認は `npm run typecheck`。
 

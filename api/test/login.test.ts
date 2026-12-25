@@ -119,6 +119,7 @@ describe("when something fails", () => {
 
   it("answers 404 for what does not exist", async () => {
     expect((await app.request("/api/v1/login", { method: "POST" }, env)).status).toBe(404);
+    expect((await app.request("/e2e/users", { method: "POST", body: '{"name":"a","coin":1}' }, env)).status).toBe(404);
   });
 });
 

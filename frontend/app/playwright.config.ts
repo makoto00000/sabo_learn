@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E tests run against a built Next.js (port 4000) and Rails (port 3000).
+// E2E tests run against a built Next.js (port 4000) and the API (api/, port 8787).
 // How to start them: .github/workflows/e2e_test.yml
 export default defineConfig({
   testDir: "./e2e",
