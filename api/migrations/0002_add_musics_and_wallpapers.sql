@@ -1,0 +1,30 @@
+-- What the shop sells and what a new user gets. The same as backend/db/seeds.rb.
+INSERT INTO musics (id, title, artist, src, image, price, is_default) VALUES
+  (1, 'Summer Walk', 'Olexy', 'summer-walk.mp3', 'music-image.png', 500, 1),
+  (2, 'Relaxed Vlog (Night Street)', 'Ashot-Danielyan-Composer', 'relaxed-vlog-night-street.mp3', 'relaxed-vlog-night-street.webp', 500, 1),
+  (3, 'Ambient Piano and Strings', 'Daddy_s_Music', 'ambient-piano-and-strings.mp3', 'ambient-piano-and-strings.png', 500, 1),
+  (4, 'Groovy Ambient Funk', 'moodmode', 'groovy-ambient-funk.mp3', 'groovy-ambient-funk.webp', 500, 0),
+  (5, 'Movement', 'SoulProdMusic', 'movement.mp3', 'movement.jpg', 500, 0),
+  (6, 'Solitude (Dark Ambient Electronic)', 'lucafrancini', 'solitude-dark-ambient-electronic.mp3', 'solitude-dark-ambient-electronic.webp', 500, 0),
+  (7, 'Ethereal Vistas', 'Starjam', 'ethereal-vistas.mp3', 'ethereal-vistas.webp', 500, 0),
+  (8, 'Perfect Beauty', 'Good_B_Music', 'perfect-beauty.mp3', 'perfect-beauty.webp', 500, 0),
+  (9, 'Better Day', 'penguinmusic', 'better-day.mp3', 'better-day.webp', 500, 0),
+  (10, 'Coverless book ( Lofi )', 'MYAUDIOVISION', 'coverless-book-lofi.mp3', 'coverless-book-lofi.jpg', 500, 0),
+  (11, 'Sad Soul (Chasing a Feeling)', 'AlexGrohl', 'sad-soul-chasing-a-feeling.mp3', 'sad-soul-chasing-a-feeling.webp', 500, 0),
+  (12, 'Separation', 'William_King', 'separation.mp3', 'separation.webp', 500, 0),
+  (13, 'Midnight Forest', 'Syouki_Takahashi', 'midnight-forest.mp3', 'midnight-forest.jpg', 500, 0);
+INSERT INTO wallpapers (id, title, src, price, is_default_solo, is_default_multi) VALUES
+  (1, 'solo_wallpaper', 'soloroom_background.png', 1000, 1, 0),
+  (2, 'multi_wallpaper', 'multiroom_background.png', 1000, 0, 1),
+  (3, 'cafe_1', 'cafe_1.png', 1000, 0, 0),
+  (4, 'cafe_2', 'cafe_2.png', 1000, 0, 0),
+  (5, 'cafe_3', 'cafe_3.png', 1000, 0, 0),
+  (6, 'cafe_4', 'cafe_4.png', 1000, 0, 0),
+  (7, 'cafe_5', 'cafe_5.png', 1000, 0, 0),
+  (8, 'cafe_6', 'cafe_6.png', 1000, 0, 0),
+  (9, 'cafe_7', 'cafe_7.png', 1000, 0, 0),
+  (10, 'cafe_8', 'cafe_8.png', 1000, 0, 0),
+  (11, 'cafe_9', 'cafe_9.png', 1000, 0, 0),
+  (12, 'cafe_10', 'cafe_10.png', 1000, 0, 0),
+  (13, 'cafe_11', 'cafe_11.png', 1000, 0, 0),
+  (14, 'cafe_12', 'cafe_12.png', 1000, 0, 0);

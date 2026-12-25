@@ -5,9 +5,11 @@ on:
     branches: [ develop ]
     paths:
       - "infra/**"
-      # main.tf reads these.
+      # Terraform reads these.
       - "error-receiver/wrangler.jsonc"
       - "error-receiver/migrations/**"
+      - "api/wrangler.jsonc"
+      - "api/migrations/**"
       - ".github/workflows/infra_test.yml"
 
 permissions:

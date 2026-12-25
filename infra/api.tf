@@ -1,0 +1,75 @@
+# The API of the app (api/). The same shape as error-receiver in main.tf.
+
+# The id of our app at Google. It is not a secret. While it is empty, the API lets nobody log in.
+variable "google_client_id" {
+  type    = string
+  default = ""
+}
+
+locals {
+  api_source = "${path.module}/../api"
+}
+
+# plan.sh stops a plan that would delete this.
+resource "cloudflare_d1_database" "api" {
+  account_id            = var.account_id
+  name                  = "sabo-learn"
+  primary_location_hint = "apac"
+  read_replication      = { mode = "disabled" }
+}
+
+resource "terraform_data" "api_tables" {
+  triggers_replace = [
+    cloudflare_d1_database.api.id,
+    { for f in fileset("${local.api_source}/migrations", "*.sql") : f => filesha256("${local.api_source}/migrations/${f}") },
+  ]
+
+  provisioner "local-exec" {
+    command = "${path.module}/migrate.sh api sabo-learn ${cloudflare_d1_database.api.id}"
+  }
+}
+
+resource "cloudflare_worker" "api" {
+  account_id = var.account_id
+  name       = "sabo-learn-api"
+  subdomain  = { enabled = true, previews_enabled = false }
+
+  depends_on = [cloudflare_d1_database.api]
+}
+
+resource "cloudflare_worker_version" "api" {
+  account_id         = var.account_id
+  worker_id          = cloudflare_worker.api.id
+  compatibility_date = regex("\"compatibility_date\": \"([0-9-]+)\"", file("${local.api_source}/wrangler.jsonc"))[0]
+  main_module        = "index.js"
+
+  modules = [{
+    name         = "index.js"
+    content_type = "application/javascript+module"
+    content_file = "${local.api_source}/dist/index.js"
+  }]
+
+  bindings = [
+    { type = "d1", name = "DB", id = cloudflare_d1_database.api.id },
+    { type = "plain_text", name = "GOOGLE_CLIENT_ID", text = var.google_client_id },
+  ]
+
+  depends_on = [terraform_data.api_tables]
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "cloudflare_workers_deployment" "api" {
+  account_id  = var.account_id
+  script_name = cloudflare_worker.api.name
+  strategy    = "percentage"
+  versions    = [{ percentage = 100, version_id = cloudflare_worker_version.api.id }]
+}
+
+# Not for the public log
+output "api_address" {
+  value     = cloudflare_worker.api.subdomain.url
+  sensitive = true
+}

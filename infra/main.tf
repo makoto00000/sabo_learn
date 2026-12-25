@@ -1,4 +1,4 @@
-# Everything that runs in Cloudflare for this project. .github/workflows/cloudflare_deploy.yml applies and destroys it.
+# Everything that runs in Cloudflare for this project: error-receiver here, and the API in api.tf. .github/workflows/cloudflare_deploy.yml applies and destroys it.
 # What Terraform itself needs, such as the bucket for its state, is made by setup.sh.
 terraform {
   required_version = ">= 1.10"
@@ -67,7 +67,7 @@ resource "terraform_data" "tables" {
   ]
 
   provisioner "local-exec" {
-    command = "${path.module}/migrate.sh ${cloudflare_d1_database.error_receiver.id}"
+    command = "${path.module}/migrate.sh error-receiver error-receiver ${cloudflare_d1_database.error_receiver.id}"
   }
 }
 

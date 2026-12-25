@@ -84,7 +84,8 @@ class InfraSetupTest < Minitest::Test
     _, _, calls = run_setup("up")
     workflow = File.read("#{ROOT}/.github/workflows/cloudflare_deploy.yml")
     %w[secret var].each do |kind|
-      used = workflow.scan(/\b#{kind}s\.(\w+)/).flatten.uniq
+      # Only a person knows the id of the app at Google.
+      used = workflow.scan(/\b#{kind}s\.(\w+)/).flatten.uniq - ["GOOGLE_CLIENT_ID"]
       refute_empty used
       assert_empty used - calls.filter_map { |c| c[/#{kind}(?:iable)? set (\w+)/, 1] }
     end
