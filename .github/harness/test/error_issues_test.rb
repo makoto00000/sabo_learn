@@ -18,7 +18,7 @@ class ErrorIssuesTest < Minitest::Test
       @created = []
     end
 
-    def exist?(file) = %w[backend/app/models/music.rb backend/app/controllers/api/v1/users_controller.rb].include?(file)
+    def exist?(file) = %w[backend/app/models/music.rb backend/app/controllers/api/v1/users_controller.rb api/src/shop.ts api/src/login.ts].include?(file)
     def in_history?(commit) = commit == OLD
     def permalink(file, line, commit) = "https://example.test/#{commit || SHA}/#{file}#L#{line}"
 
@@ -50,6 +50,25 @@ class ErrorIssuesTest < Minitest::Test
     assert_equal "backendでNoMethodErrorが起きている（app/models/music.rb の as_json）", title
     ["https://example.test/#{OLD}/backend/app/models/music.rb#L12", "GET /api/v1/musics", "undefined method title for nil",
      "10回", "2026-12-23T01:00:00Z", "2026-12-23T02:00:00Z"].each { |text| assert_includes body, text }
+  end
+
+  # What the Worker in api/ sends (api/src/report.ts)
+  def api_error(changes = {})
+    error("app" => "api", "error_class" => "TypeError", "file" => "src/shop.ts", "line" => 7, "method" => "<anonymous>",
+          "detail" => "Cannot read properties of undefined").merge(changes)
+  end
+
+  def test_an_error_of_the_api_becomes_an_issue
+    file([api_error])
+    title, body = @repo.created.first
+    assert_equal "apiでTypeErrorが起きている（src/shop.ts の <anonymous>）", title
+    ["https://example.test/#{OLD}/api/src/shop.ts#L7", "Cannot read properties of undefined"].each { |text| assert_includes body, text }
+  end
+
+  def test_an_error_in_the_login_of_the_api_is_only_counted
+    result = file([api_error("file" => "src/login.ts", "route" => nil)])
+    assert_empty @repo.created
+    assert_equal 1, result[:sensitive]
   end
 
   def test_optional_values_may_be_missing

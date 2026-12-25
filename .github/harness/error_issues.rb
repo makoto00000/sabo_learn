@@ -15,7 +15,7 @@ module ErrorIssues
   MAX_PER_RUN = 3
   MAX_OPEN = 10
   # Where the code of each app is.
-  ROOTS = { "backend" => "backend/" }.freeze
+  ROOTS = { "backend" => "backend/", "api" => "api/" }.freeze
   KEY = %w[app error_class file method].freeze
   # The Worker checks the exact forms. These only make sure that a value stays on one line, whatever the language of the app.
   LINE = /\A[[:print:]]{1,200}\z/
