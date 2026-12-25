@@ -1,12 +1,28 @@
 import { Hono } from "hono";
+import { addCoin } from "./coin";
 import { login } from "./login";
+import { savePlaylist } from "./playlist";
+import { setMultiWallpaper, setSoloWallpaper } from "./room";
 import { authenticate, type Variables } from "./session";
-import { currentUser } from "./user";
+import { buyMusic, buyWallpaper, musicsForSale, wallpapersForSale } from "./shop";
+import { currentUser, finishGuide } from "./user";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.post("/auth/google/callback", login);
-app.get("/api/v1/user", authenticate, currentUser);
+app.get("/api/v1/musics", musicsForSale);
+app.get("/api/v1/wallpapers", wallpapersForSale);
+
+// Everything below is about the person who logged in. The pattern matches /api/v1/user too.
+app.use("/api/v1/user/*", authenticate);
+app.get("/api/v1/user", currentUser);
+app.put("/api/v1/user/isNewUser", finishGuide);
+app.put("/api/v1/user/coin", addCoin);
+app.put("/api/v1/user/playlist", savePlaylist);
+app.post("/api/v1/user/music/:id", buyMusic);
+app.post("/api/v1/user/wallpaper/:id", buyWallpaper);
+app.put("/api/v1/user/wallpaper/solo", setSoloWallpaper);
+app.put("/api/v1/user/wallpaper/multi", setMultiWallpaper);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 // The answer does not say what happened: the message can have a user's data in it.
