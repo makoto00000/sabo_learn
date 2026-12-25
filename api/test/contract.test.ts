@@ -37,14 +37,17 @@ beforeEach(async () => {
 });
 
 async function send(request: Request): Promise<Response> {
-  if (request.google) return post("/auth/google/callback", { id_token: await idToken(request.google) });
-  if (request.method === "POST") return post(request.path!, request.body);
+  if (request.google) return fetchApp("POST", "/auth/google/callback", { id_token: await idToken(request.google) });
   const authorization = request.as ? `Bearer ${await startSession(env.DB, request.as)}` : request.authorization;
-  return app.request(request.path!, { method: request.method, headers: authorization ? { authorization } : {} }, env);
+  return fetchApp(request.method!, request.path!, request.body, authorization);
 }
 
-const post = async (path: string, body: unknown) =>
-  app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, env);
+const fetchApp = async (method: string, path: string, body?: unknown, authorization?: string) =>
+  app.request(
+    path,
+    { method, headers: { "content-type": "application/json", ...(authorization && { authorization }) }, body: body === undefined ? undefined : JSON.stringify(body) },
+    env,
+  );
 
 async function rows(): Promise<Tables> {
   const tables = Object.entries(COMPARED).map(async ([table, columns]) => {

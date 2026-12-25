@@ -16,29 +16,38 @@
       { "id": 101, "name": "hanako", "email": "hanako@example.com", "provider": "google", "uid": "g-hanako", "coin": 300,
         "solo_wallpaper_id": 3, "multi_wallpaper_id": 2, "is_new_user": false },
       { "id": 102, "name": "jiro", "email": "jiro@example.com", "provider": "google", "uid": "g-jiro", "coin": 0,
-        "solo_wallpaper_id": 1, "multi_wallpaper_id": 2, "is_new_user": true }
+        "solo_wallpaper_id": 1, "multi_wallpaper_id": 2, "is_new_user": true },
+      { "id": 103, "name": "saburo", "email": "saburo@example.com", "provider": "google", "uid": "g-saburo", "coin": 1500,
+        "solo_wallpaper_id": 1, "multi_wallpaper_id": 2, "is_new_user": false }
     ],
     "wallpaper_purchases": [
       { "id": 1, "user_id": 101, "wallpaper_id": 1 },
       { "id": 2, "user_id": 101, "wallpaper_id": 2 },
       { "id": 3, "user_id": 101, "wallpaper_id": 3 },
       { "id": 4, "user_id": 102, "wallpaper_id": 1 },
-      { "id": 5, "user_id": 102, "wallpaper_id": 2 }
+      { "id": 5, "user_id": 102, "wallpaper_id": 2 },
+      { "id": 6, "user_id": 103, "wallpaper_id": 1 },
+      { "id": 7, "user_id": 103, "wallpaper_id": 2 }
     ],
     "music_purchases": [
       { "id": 1, "user_id": 101, "music_id": 1 },
       { "id": 2, "user_id": 101, "music_id": 2 },
       { "id": 3, "user_id": 101, "music_id": 3 },
       { "id": 4, "user_id": 102, "music_id": 1 },
-      { "id": 5, "user_id": 102, "music_id": 2 }
+      { "id": 5, "user_id": 102, "music_id": 2 },
+      { "id": 6, "user_id": 103, "music_id": 1 },
+      { "id": 7, "user_id": 103, "music_id": 2 }
     ],
     "playlists": [
       { "id": 201, "user_id": 101, "music_order": "[3, 1]" },
-      { "id": 202, "user_id": 102, "music_order": "[]" }
+      { "id": 202, "user_id": 102, "music_order": "[]" },
+      { "id": 203, "user_id": 103, "music_order": "[1, 2]" }
     ],
     "playlist_musics": [
       { "id": 1, "playlist_id": 201, "music_id": 1 },
-      { "id": 2, "playlist_id": 201, "music_id": 3 }
+      { "id": 2, "playlist_id": 201, "music_id": 3 },
+      { "id": 3, "playlist_id": 203, "music_id": 1 },
+      { "id": 4, "playlist_id": 203, "music_id": 2 }
     ]
   },
   "requests": [
@@ -56,6 +65,39 @@
     { "name": "自分の情報: プレイリストが空の人", "method": "GET", "path": "/api/v1/user", "as": 102 },
     { "name": "自分の情報: ログインしていない", "method": "GET", "path": "/api/v1/user" },
     { "name": "自分の情報: トークンが正しくない", "method": "GET", "path": "/api/v1/user", "authorization": "Bearer wrong" },
-    { "name": "自分の情報: トークンが空", "method": "GET", "path": "/api/v1/user", "authorization": "Bearer" }
+    { "name": "自分の情報: トークンが空", "method": "GET", "path": "/api/v1/user", "authorization": "Bearer" },
+    { "name": "店: 音楽の一覧", "method": "GET", "path": "/api/v1/musics" },
+    { "name": "店: 壁紙の一覧", "method": "GET", "path": "/api/v1/wallpapers" },
+    { "name": "音楽を買う", "method": "POST", "path": "/api/v1/user/music/3", "as": 103 },
+    { "name": "音楽を買う: コインが足りない", "method": "POST", "path": "/api/v1/user/music/4", "as": 101 },
+    { "name": "音楽を買う: 買ってある", "method": "POST", "path": "/api/v1/user/music/1", "as": 103 },
+    { "name": "音楽を買う: 買ってあり、コインも足りない", "method": "POST", "path": "/api/v1/user/music/3", "as": 101 },
+    { "name": "音楽を買う: ない音楽", "method": "POST", "path": "/api/v1/user/music/999", "as": 103 },
+    { "name": "音楽を買う: 番号でない", "method": "POST", "path": "/api/v1/user/music/abc", "as": 103 },
+    { "name": "音楽を買う: ログインしていない", "method": "POST", "path": "/api/v1/user/music/3" },
+    { "name": "壁紙を買う: コインをちょうど使い切る", "method": "POST", "path": "/api/v1/user/wallpaper/3", "as": 103 },
+    { "name": "壁紙を買う: コインが足りない", "method": "POST", "path": "/api/v1/user/wallpaper/4", "as": 101 },
+    { "name": "壁紙を買う: 買ってある", "method": "POST", "path": "/api/v1/user/wallpaper/1", "as": 103 },
+    { "name": "壁紙を買う: ない壁紙", "method": "POST", "path": "/api/v1/user/wallpaper/999", "as": 103 },
+    { "name": "壁紙を買う: ログインしていない", "method": "POST", "path": "/api/v1/user/wallpaper/3" },
+    { "name": "コインをもらう", "method": "PUT", "path": "/api/v1/user/coin", "as": 101, "body": {"coin": 50} },
+    { "name": "コインをもらう: 小数は切り捨てる", "method": "PUT", "path": "/api/v1/user/coin", "as": 101, "body": {"coin": 25.9} },
+    { "name": "コインをもらう: 枚数がない", "method": "PUT", "path": "/api/v1/user/coin", "as": 101, "body": {} },
+    { "name": "コインをもらう: ログインしていない", "method": "PUT", "path": "/api/v1/user/coin", "body": {"coin": 50} },
+    { "name": "プレイリスト: 曲と順番を替える", "method": "PUT", "path": "/api/v1/user/playlist", "as": 101, "body": {"musicIds": [2, 3]} },
+    { "name": "プレイリスト: 空から作る", "method": "PUT", "path": "/api/v1/user/playlist", "as": 102, "body": {"musicIds": [2, 1]} },
+    { "name": "プレイリスト: 持っていない曲は入らない", "method": "PUT", "path": "/api/v1/user/playlist", "as": 101, "body": {"musicIds": [4, 2]} },
+    { "name": "プレイリスト: 曲がなければ替えない", "method": "PUT", "path": "/api/v1/user/playlist", "as": 101, "body": {"musicIds": []} },
+    { "name": "プレイリスト: 曲の指定がない", "method": "PUT", "path": "/api/v1/user/playlist", "as": 101, "body": {} },
+    { "name": "プレイリスト: ログインしていない", "method": "PUT", "path": "/api/v1/user/playlist", "body": {"musicIds": [1]} },
+    { "name": "1人用の部屋の壁紙", "method": "PUT", "path": "/api/v1/user/wallpaper/solo", "as": 101, "body": {"wallpaperId": 1} },
+    { "name": "1人用の部屋の壁紙: ない壁紙", "method": "PUT", "path": "/api/v1/user/wallpaper/solo", "as": 101, "body": {"wallpaperId": 999} },
+    { "name": "1人用の部屋の壁紙: ログインしていない", "method": "PUT", "path": "/api/v1/user/wallpaper/solo", "body": {"wallpaperId": 1} },
+    { "name": "複数人用の部屋の壁紙", "method": "PUT", "path": "/api/v1/user/wallpaper/multi", "as": 101, "body": {"wallpaperId": 3} },
+    { "name": "複数人用の部屋の壁紙: ない壁紙", "method": "PUT", "path": "/api/v1/user/wallpaper/multi", "as": 101, "body": {"wallpaperId": 999} },
+    { "name": "複数人用の部屋の壁紙: ログインしていない", "method": "PUT", "path": "/api/v1/user/wallpaper/multi", "body": {"wallpaperId": 3} },
+    { "name": "ガイドを見終えた", "method": "PUT", "path": "/api/v1/user/isNewUser", "as": 102 },
+    { "name": "ガイドを見終えた: 2回目", "method": "PUT", "path": "/api/v1/user/isNewUser", "as": 101 },
+    { "name": "ガイドを見終えた: ログインしていない", "method": "PUT", "path": "/api/v1/user/isNewUser" }
   ]
 }

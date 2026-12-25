@@ -1,11 +1,17 @@
 # api
 
-`backend/` のAPIを、TypeScriptで書き直してCloudflareのWorkerで動かすもの。今あるのは次の2つで、残りは `backend/` にある。フロントエンドは、まだ `backend/` を呼んでいる。
+`backend/` のAPIを、TypeScriptで書き直してCloudflareのWorkerで動かすもの。フロントエンドは、まだ `backend/` を呼んでいる。
 
 | API | 内容 |
 |---|---|
 | `POST /auth/google/callback` | Googleでログインし、トークンを返す。初めての人は登録する |
 | `GET /api/v1/user` | 自分の情報を返す |
+| `PUT /api/v1/user/isNewUser` | 初回のガイドを見終えたことにする |
+| `PUT /api/v1/user/coin` | コインを足す |
+| `PUT /api/v1/user/playlist` | プレイリストを登録する |
+| `PUT /api/v1/user/wallpaper/solo`、`/multi` | 1人用、複数人用の部屋の壁紙を設定する |
+| `POST /api/v1/user/music/:id`、`/wallpaper/:id` | 音楽、壁紙を買う |
+| `GET /api/v1/musics`、`/wallpapers` | 売っている音楽、壁紙の一覧を返す |
 
 ログインはGoogleだけにする。パスワードの登録とログインは移さない。
 

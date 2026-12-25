@@ -11,7 +11,7 @@ RSpec.describe 'Contract' do
   recorded = {}
 
   # 新しいAPIに移さない列
-  not_compared = %w[passwordDigest]
+  not_compared = %w[passwordDigest password_digest]
   dumped = {
     'users' => %w[id name email birthday coin provider uid solo_wallpaper_id multi_wallpaper_id is_new_user],
     'wallpaper_purchases' => %w[user_id wallpaper_id], 'music_purchases' => %w[user_id music_id],
@@ -23,6 +23,8 @@ RSpec.describe 'Contract' do
   before do
     now = Time.current
     contract['tables'].each { |table, rows| insert(table, rows.map { |row| row.merge('created_at' => now, 'updated_at' => now) }) }
+    # エラーの応答を、本番と同じにする
+    allow(Rails.application).to(receive(:env_config).and_wrap_original { |m| m.call.merge('action_dispatch.show_detailed_exceptions' => false) })
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with('GOOGLE_CLIENT_ID', nil).and_return('our-client-id')
     keys = { keys: [JWT::JWK.new(key, kid: 'google-key').export] }.to_json

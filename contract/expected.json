@@ -457,5 +457,817 @@
     },
     "removed": {
     }
+  },
+  "店: 音楽の一覧": {
+    "status": 200,
+    "body": {
+      "musics": [
+        {
+          "id": 3,
+          "title": "forest",
+          "artist": "c",
+          "src": "forest.mp3",
+          "price": 700,
+          "image": null,
+          "ref": null
+        },
+        {
+          "id": 4,
+          "title": "rain",
+          "artist": "d",
+          "src": "rain.mp3",
+          "price": 500,
+          "image": "rain.png",
+          "ref": null
+        }
+      ]
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "店: 壁紙の一覧": {
+    "status": 200,
+    "body": {
+      "wallpapers": [
+        {
+          "id": 3,
+          "title": "cafe",
+          "src": "cafe.png",
+          "price": 1500
+        },
+        {
+          "id": 4,
+          "title": "park",
+          "src": "park.png",
+          "price": 1000
+        }
+      ]
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う": {
+    "status": 200,
+    "body": {
+      "coin": 800,
+      "musics": [
+        {
+          "id": 1,
+          "title": "walk",
+          "artist": "a",
+          "src": "walk.mp3",
+          "price": 500,
+          "image": "walk.png",
+          "ref": null
+        },
+        {
+          "id": 2,
+          "title": "night",
+          "artist": "b",
+          "src": "night.mp3",
+          "price": 500,
+          "image": "night.png",
+          "ref": null
+        },
+        {
+          "id": 3,
+          "title": "forest",
+          "artist": "c",
+          "src": "forest.mp3",
+          "price": 700,
+          "image": null,
+          "ref": null
+        }
+      ]
+    },
+    "added": {
+      "users": [
+        {
+          "id": 103,
+          "name": "saburo",
+          "email": "saburo@example.com",
+          "birthday": null,
+          "coin": 800,
+          "provider": "google",
+          "uid": "g-saburo",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ],
+      "music_purchases": [
+        {
+          "user_id": 103,
+          "music_id": 3
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 103,
+          "name": "saburo",
+          "email": "saburo@example.com",
+          "birthday": null,
+          "coin": 1500,
+          "provider": "google",
+          "uid": "g-saburo",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "音楽を買う: コインが足りない": {
+    "status": 400,
+    "body": {
+      "error": "200コイン不足しています"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う: 買ってある": {
+    "status": 400,
+    "body": {
+      "error": "購入済みです"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う: 買ってあり、コインも足りない": {
+    "status": 400,
+    "body": {
+      "error": "400コイン不足しています"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う: ない音楽": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う: 番号でない": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "音楽を買う: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "壁紙を買う: コインをちょうど使い切る": {
+    "status": 200,
+    "body": {
+      "coin": 0,
+      "wallpapers": [
+        {
+          "id": 1,
+          "title": "solo",
+          "src": "solo.png",
+          "price": 1000
+        },
+        {
+          "id": 2,
+          "title": "multi",
+          "src": "multi.png",
+          "price": 1000
+        },
+        {
+          "id": 3,
+          "title": "cafe",
+          "src": "cafe.png",
+          "price": 1500
+        }
+      ]
+    },
+    "added": {
+      "users": [
+        {
+          "id": 103,
+          "name": "saburo",
+          "email": "saburo@example.com",
+          "birthday": null,
+          "coin": 0,
+          "provider": "google",
+          "uid": "g-saburo",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ],
+      "wallpaper_purchases": [
+        {
+          "user_id": 103,
+          "wallpaper_id": 3
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 103,
+          "name": "saburo",
+          "email": "saburo@example.com",
+          "birthday": null,
+          "coin": 1500,
+          "provider": "google",
+          "uid": "g-saburo",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "壁紙を買う: コインが足りない": {
+    "status": 400,
+    "body": {
+      "error": "700コイン不足しています"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "壁紙を買う: 買ってある": {
+    "status": 400,
+    "body": {
+      "error": "購入済みです"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "壁紙を買う: ない壁紙": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "壁紙を買う: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "コインをもらう": {
+    "status": 200,
+    "body": {
+      "coin": 350,
+      "prevCoin": 300
+    },
+    "added": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 350,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "コインをもらう: 小数は切り捨てる": {
+    "status": 200,
+    "body": {
+      "coin": 325,
+      "prevCoin": 300
+    },
+    "added": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 325,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "コインをもらう: 枚数がない": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "コインをもらう: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "プレイリスト: 曲と順番を替える": {
+    "status": 200,
+    "body": {
+      "playlist": [
+        {
+          "id": 2,
+          "title": "night",
+          "artist": "b",
+          "src": "night.mp3",
+          "price": 500,
+          "image": "night.png",
+          "ref": null
+        },
+        {
+          "id": 3,
+          "title": "forest",
+          "artist": "c",
+          "src": "forest.mp3",
+          "price": 700,
+          "image": null,
+          "ref": null
+        }
+      ]
+    },
+    "added": {
+      "playlists": [
+        {
+          "id": 201,
+          "user_id": 101,
+          "name": null,
+          "music_order": "[2, 3]"
+        }
+      ],
+      "playlist_musics": [
+        {
+          "playlist_id": 201,
+          "music_id": 2
+        }
+      ]
+    },
+    "removed": {
+      "playlists": [
+        {
+          "id": 201,
+          "user_id": 101,
+          "name": null,
+          "music_order": "[3, 1]"
+        }
+      ],
+      "playlist_musics": [
+        {
+          "playlist_id": 201,
+          "music_id": 1
+        }
+      ]
+    }
+  },
+  "プレイリスト: 空から作る": {
+    "status": 200,
+    "body": {
+      "playlist": [
+        {
+          "id": 2,
+          "title": "night",
+          "artist": "b",
+          "src": "night.mp3",
+          "price": 500,
+          "image": "night.png",
+          "ref": null
+        },
+        {
+          "id": 1,
+          "title": "walk",
+          "artist": "a",
+          "src": "walk.mp3",
+          "price": 500,
+          "image": "walk.png",
+          "ref": null
+        }
+      ]
+    },
+    "added": {
+      "playlists": [
+        {
+          "id": 202,
+          "user_id": 102,
+          "name": null,
+          "music_order": "[2, 1]"
+        }
+      ],
+      "playlist_musics": [
+        {
+          "playlist_id": 202,
+          "music_id": 1
+        },
+        {
+          "playlist_id": 202,
+          "music_id": 2
+        }
+      ]
+    },
+    "removed": {
+      "playlists": [
+        {
+          "id": 202,
+          "user_id": 102,
+          "name": null,
+          "music_order": "[]"
+        }
+      ]
+    }
+  },
+  "プレイリスト: 持っていない曲は入らない": {
+    "status": 200,
+    "body": {
+      "playlist": [
+        {
+          "id": 2,
+          "title": "night",
+          "artist": "b",
+          "src": "night.mp3",
+          "price": 500,
+          "image": "night.png",
+          "ref": null
+        }
+      ]
+    },
+    "added": {
+      "playlists": [
+        {
+          "id": 201,
+          "user_id": 101,
+          "name": null,
+          "music_order": "[4, 2]"
+        }
+      ],
+      "playlist_musics": [
+        {
+          "playlist_id": 201,
+          "music_id": 2
+        }
+      ]
+    },
+    "removed": {
+      "playlists": [
+        {
+          "id": 201,
+          "user_id": 101,
+          "name": null,
+          "music_order": "[3, 1]"
+        }
+      ],
+      "playlist_musics": [
+        {
+          "playlist_id": 201,
+          "music_id": 1
+        },
+        {
+          "playlist_id": 201,
+          "music_id": 3
+        }
+      ]
+    }
+  },
+  "プレイリスト: 曲がなければ替えない": {
+    "status": 400,
+    "body": {
+      "status": 400,
+      "error": "Bad Request"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "プレイリスト: 曲の指定がない": {
+    "status": 400,
+    "body": {
+      "status": 400,
+      "error": "Bad Request"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "プレイリスト: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "1人用の部屋の壁紙": {
+    "status": 200,
+    "body": {
+      "wallpaper": {
+        "id": 1,
+        "title": "solo",
+        "src": "solo.png",
+        "price": 1000
+      }
+    },
+    "added": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "1人用の部屋の壁紙: ない壁紙": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "1人用の部屋の壁紙: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "複数人用の部屋の壁紙": {
+    "status": 200,
+    "body": {
+      "wallpaper": {
+        "id": 3,
+        "title": "cafe",
+        "src": "cafe.png",
+        "price": 1500
+      }
+    },
+    "added": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 3,
+          "is_new_user": false
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 101,
+          "name": "hanako",
+          "email": "hanako@example.com",
+          "birthday": null,
+          "coin": 300,
+          "provider": "google",
+          "uid": "g-hanako",
+          "solo_wallpaper_id": 3,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    }
+  },
+  "複数人用の部屋の壁紙: ない壁紙": {
+    "status": 400,
+    "body": {
+      "error": "不正なリクエスト"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "複数人用の部屋の壁紙: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "ガイドを見終えた": {
+    "status": 200,
+    "body": {
+      "user": {
+        "is_new_user": false,
+        "email": "jiro@example.com",
+        "id": 102,
+        "name": "jiro",
+        "coin": 0,
+        "created_at": "<time>",
+        "updated_at": "<time>",
+        "birthday": null,
+        "provider": "google",
+        "uid": "g-jiro",
+        "solo_wallpaper_id": 1,
+        "multi_wallpaper_id": 2,
+        "musics": [
+          {
+            "ref": null
+          },
+          {
+            "ref": null
+          }
+        ]
+      }
+    },
+    "added": {
+      "users": [
+        {
+          "id": 102,
+          "name": "jiro",
+          "email": "jiro@example.com",
+          "birthday": null,
+          "coin": 0,
+          "provider": "google",
+          "uid": "g-jiro",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": false
+        }
+      ]
+    },
+    "removed": {
+      "users": [
+        {
+          "id": 102,
+          "name": "jiro",
+          "email": "jiro@example.com",
+          "birthday": null,
+          "coin": 0,
+          "provider": "google",
+          "uid": "g-jiro",
+          "solo_wallpaper_id": 1,
+          "multi_wallpaper_id": 2,
+          "is_new_user": true
+        }
+      ]
+    }
+  },
+  "ガイドを見終えた: 2回目": {
+    "status": 200,
+    "body": {
+      "user": {
+        "is_new_user": false,
+        "email": "hanako@example.com",
+        "id": 101,
+        "name": "hanako",
+        "coin": 300,
+        "created_at": "<time>",
+        "updated_at": "<time>",
+        "birthday": null,
+        "provider": "google",
+        "uid": "g-hanako",
+        "solo_wallpaper_id": 3,
+        "multi_wallpaper_id": 2,
+        "musics": [
+          {
+            "ref": null
+          },
+          {
+            "ref": null
+          },
+          {
+            "ref": null
+          }
+        ]
+      }
+    },
+    "added": {
+    },
+    "removed": {
+    }
+  },
+  "ガイドを見終えた: ログインしていない": {
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    },
+    "added": {
+    },
+    "removed": {
+    }
   }
 }

@@ -1,6 +1,7 @@
 import type { Context, Next } from "hono";
 
 export type Variables = { userId: number };
+export type App = Context<{ Bindings: Env; Variables: Variables }>;
 
 // As long as the cookie in which the frontend keeps the token (frontend/app/src/app/utils/Cookie.ts)
 const LIFETIME = 24 * 60 * 60 * 1000;
@@ -18,7 +19,7 @@ export async function startSession(db: D1Database, userId: number): Promise<stri
   return token;
 }
 
-export async function authenticate(c: Context<{ Bindings: Env; Variables: Variables }>, next: Next) {
+export async function authenticate(c: App, next: Next) {
   const token = c.req.header("authorization")?.split(" ")[1];
   const session =
     token &&
