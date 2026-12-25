@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // For running it locally, building it and changing its tables. In Cloudflare, Terraform makes it (infra/api.tf),
+  // which reads compatibility_date from here.
+  "name": "sabo-learn-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // The id is a placeholder: infra/migrate.sh puts in the one that Terraform made.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sabo-learn", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  // The id of our app at Google. It is not a secret. Locally, write it in .dev.vars.
+  "vars": { "GOOGLE_CLIENT_ID": "" }
+}

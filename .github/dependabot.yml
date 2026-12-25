@@ -38,6 +38,14 @@ updates:
     open-pull-requests-limit: 3
     groups:
       error-receiver-minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /api
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    cooldown: { default-days: 8 }
+    open-pull-requests-limit: 3
+    groups:
+      api-minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop

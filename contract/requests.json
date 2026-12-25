@@ -1,0 +1,61 @@
+{
+  "tables": {
+    "wallpapers": [
+      { "id": 1, "title": "solo", "src": "solo.png", "price": 1000, "is_default_solo": true, "is_default_multi": false },
+      { "id": 2, "title": "multi", "src": "multi.png", "price": 1000, "is_default_solo": false, "is_default_multi": true },
+      { "id": 3, "title": "cafe", "src": "cafe.png", "price": 1500, "is_default_solo": false, "is_default_multi": false },
+      { "id": 4, "title": "park", "src": "park.png", "price": 1000, "is_default_solo": false, "is_default_multi": false }
+    ],
+    "musics": [
+      { "id": 1, "title": "walk", "artist": "a", "src": "walk.mp3", "image": "walk.png", "price": 500, "is_default": true },
+      { "id": 2, "title": "night", "artist": "b", "src": "night.mp3", "image": "night.png", "price": 500, "is_default": true },
+      { "id": 3, "title": "forest", "artist": "c", "src": "forest.mp3", "image": null, "price": 700, "is_default": false },
+      { "id": 4, "title": "rain", "artist": "d", "src": "rain.mp3", "image": "rain.png", "price": 500, "is_default": false }
+    ],
+    "users": [
+      { "id": 101, "name": "hanako", "email": "hanako@example.com", "provider": "google", "uid": "g-hanako", "coin": 300,
+        "solo_wallpaper_id": 3, "multi_wallpaper_id": 2, "is_new_user": false },
+      { "id": 102, "name": "jiro", "email": "jiro@example.com", "provider": "google", "uid": "g-jiro", "coin": 0,
+        "solo_wallpaper_id": 1, "multi_wallpaper_id": 2, "is_new_user": true }
+    ],
+    "wallpaper_purchases": [
+      { "id": 1, "user_id": 101, "wallpaper_id": 1 },
+      { "id": 2, "user_id": 101, "wallpaper_id": 2 },
+      { "id": 3, "user_id": 101, "wallpaper_id": 3 },
+      { "id": 4, "user_id": 102, "wallpaper_id": 1 },
+      { "id": 5, "user_id": 102, "wallpaper_id": 2 }
+    ],
+    "music_purchases": [
+      { "id": 1, "user_id": 101, "music_id": 1 },
+      { "id": 2, "user_id": 101, "music_id": 2 },
+      { "id": 3, "user_id": 101, "music_id": 3 },
+      { "id": 4, "user_id": 102, "music_id": 1 },
+      { "id": 5, "user_id": 102, "music_id": 2 }
+    ],
+    "playlists": [
+      { "id": 201, "user_id": 101, "music_order": "[3, 1]" },
+      { "id": 202, "user_id": 102, "music_order": "[]" }
+    ],
+    "playlist_musics": [
+      { "id": 1, "playlist_id": 201, "music_id": 1 },
+      { "id": 2, "playlist_id": 201, "music_id": 3 }
+    ]
+  },
+  "requests": [
+    { "name": "ログイン: 初めての人は登録する", "google": { "sub": "g-new", "name": "新しい人", "email": "new@example.com" } },
+    { "name": "ログイン: メールアドレスは小文字で残す", "google": { "sub": "g-new", "name": "new", "email": "New.Person@Example.com" } },
+    { "name": "ログイン: 2回目は、Google側の名前やメールアドレスが変わっていても、登録したときのまま", "google": { "sub": "g-hanako", "name": "changed", "email": "changed@example.com" } },
+    { "name": "ログイン: 別の人が使っているメールアドレスでは登録しない", "google": { "sub": "g-new", "name": "new", "email": "HANAKO@example.com" } },
+    { "name": "ログイン: 名前がなければ登録しない", "google": { "sub": "g-new", "email": "new@example.com" } },
+    { "name": "ログイン: 名前が空白だけなら登録しない", "google": { "sub": "g-new", "name": " ", "email": "new@example.com" } },
+    { "name": "ログイン: メールアドレスの形でなければ登録しない", "google": { "sub": "g-new", "name": "new", "email": "new@example" } },
+    { "name": "ログイン: Googleでメールアドレスが未確認なら断る", "google": { "sub": "g-hanako", "name": "hanako", "email": "hanako@example.com", "email_verified": false } },
+    { "name": "ログイン: 別のアプリ向けのIDトークンは断る", "google": { "sub": "g-hanako", "name": "hanako", "email": "hanako@example.com", "aud": "other" } },
+    { "name": "ログイン: IDトークンがなければ断る", "method": "POST", "path": "/auth/google/callback", "body": { "uid": "g-hanako", "email": "hanako@example.com" } },
+    { "name": "自分の情報: 買ったもの、設定した壁紙、並べ替えたプレイリスト", "method": "GET", "path": "/api/v1/user", "as": 101 },
+    { "name": "自分の情報: プレイリストが空の人", "method": "GET", "path": "/api/v1/user", "as": 102 },
+    { "name": "自分の情報: ログインしていない", "method": "GET", "path": "/api/v1/user" },
+    { "name": "自分の情報: トークンが正しくない", "method": "GET", "path": "/api/v1/user", "authorization": "Bearer wrong" },
+    { "name": "自分の情報: トークンが空", "method": "GET", "path": "/api/v1/user", "authorization": "Bearer" }
+  ]
+}

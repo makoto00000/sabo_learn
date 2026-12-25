@@ -186,7 +186,7 @@ delete_secret() { gh secret delete "$1" --repo "$REPO"; }
 
 down() {
   no_deploy_running
-  echo "次のものを消す。保存したエラーも消え、元に戻せない。"
+  echo "次のものを消す。保存したエラーやユーザーも消え、元に戻せない。"
   echo "  Terraformで作ったもの: Workerとデータベース"
   echo "  upで準備したもの: Cloudflareのバケット（$BUCKET）とトークン2つ、GitHub（$REPO）のenvironment 2つ、secrets、変数"
   local answer left=0

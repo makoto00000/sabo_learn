@@ -18,7 +18,7 @@
    - 資料が見つからなかったものは、`INDEX.md` にそう書いてある。
 3. `.pr-context/ci.md` を読み、CIで何を実行し、どう終わったかをつかむ。落ちたCIがあれば、`.pr-context/ci-logs/` のログを読み、どの更新が原因かを調べる。
 4. `.pr-context/node.md` を読む。更新するパッケージと間接の依存が、リポジトリのNodeの版に対応しているかを、スクリプトが判定してある。版が範囲に入るかは自分で判定せず、この結果を使う。
-5. 更新されるパッケージの名前で、リポジトリ全体を探す。`backend/`、`frontend/app/src/`、`socket-server/` に加えて、`Dockerfile*`、`.github/workflows/`、`docker-compose.yml` も探す。
+5. 更新されるパッケージの名前で、リポジトリ全体を探す。`backend/`、`api/`、`frontend/app/src/`、`socket-server/` に加えて、`Dockerfile*`、`.github/workflows/`、`docker-compose.yml` も探す。
 6. 結果を、指定されたJSONの形で返す。
    - `summary`: どのパッケージを、どの版からどの版に上げるか。影響を1〜3文で。
    - `risk`: `low`（patchや、使っていない機能だけの変更）、`medium`（使っている機能に変更がある）、`high`（使っている機能に破壊的変更がある）。majorの更新があるときは、スクリプトが `high` にする。

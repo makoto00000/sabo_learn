@@ -1,0 +1,50 @@
+name: API Test
+
+on:
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - "api/**"
+      # What Rails did (backend/spec/requests/contract_spec.rb)
+      - "contract/**"
+      - ".github/workflows/api_test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: api
+    env:
+      WRANGLER_SEND_METRICS: "false"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # wrangler needs Node 22 or later; the other parts of this repository use 21.5.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: install
+        run: npm ci
+
+      - name: type check
+        run: npm run typecheck
+
+      - name: test
+        run: npm test
+
+      # Builds what would be deployed. It does not contact Cloudflare.
+      - name: build
+        run: npx wrangler deploy --dry-run
