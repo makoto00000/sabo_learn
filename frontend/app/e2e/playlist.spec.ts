@@ -36,6 +36,7 @@ test("プレイリスト: マウスで並べ替えて登録すると、順番が
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2 + 10, { steps: 15 });
   await page.mouse.up();
+  await page.waitForTimeout(100); // dnd-kit ignores clicks for 50 ms after a drop
 
   const expected = [...before.slice(1), before[0]];
   await expect.poll(() => order(page)).toEqual(expected);

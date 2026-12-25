@@ -1,6 +1,6 @@
 name: E2E Test
 
-# Runs the main screens in a real browser against a built Next.js and Rails with seed data.
+# Runs the main screens in a real browser against a built Next.js and the API (api/) on this machine.
 # The auto-merge verdict waits for this run, so keep it well under 5 minutes.
 
 on:
@@ -8,7 +8,7 @@ on:
     branches: [ develop ]
     paths:
       - "frontend/**"
-      - "backend/**"
+      - "api/**"
       - ".github/workflows/e2e_test.yml"
 
 permissions:
@@ -20,48 +20,35 @@ concurrency:
 
 jobs:
   test:
-    # Same reason as backend_test.yml: setup-ruby has no 3.2.2 build for ubuntu-26.04
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: 1234
-          MYSQL_ROOT_HOST: '%'
-        ports:
-          - 3306:3306
-        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      # Rails accepts only the host name localhost, and listens on IPv4.
-      NODE_OPTIONS: --dns-result-order=ipv4first
       NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
 
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@v1
+      # The API needs Node 22 or later, and the frontend uses 21.5.0.
+      - uses: actions/setup-node@v7
         with:
-          ruby-version: 3.2.2
-          bundler-cache: true
-          working-directory: backend
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Start the API
+        working-directory: api
+        run: |
+          npm ci
+          nohup npm run dev:e2e > api.log 2>&1 &
 
       - uses: actions/setup-node@v7
         with:
           node-version: 21.5.0
           cache: npm
           cache-dependency-path: frontend/app/package-lock.json
-
-      - name: Start Rails with seed data
-        working-directory: backend
-        env:
-          RAILS_ENV: test
-        run: |
-          cp config/database.yml.ci config/database.yml
-          bundle exec rails db:create db:schema:load db:seed
-          bundle exec rails server -b 0.0.0.0 -p 3000 -d
 
       - name: Install frontend packages and the browser
         working-directory: frontend/app
@@ -72,8 +59,8 @@ jobs:
       - name: Build and start Next.js
         working-directory: frontend/app
         env:
-          API_URL: http://localhost:3000
-          NEXT_PUBLIC_API_URL: http://localhost:3000
+          API_URL: http://localhost:8787
+          NEXT_PUBLIC_API_URL: http://localhost:8787
           NEXT_PUBLIC_ROOT_URL: http://localhost:4000
           NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3001
           NEXT_PUBLIC_GA_ID: G-DUMMY
@@ -82,7 +69,7 @@ jobs:
         run: |
           npm run build
           nohup npx next start -p 4000 > next.log 2>&1 &
-          timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:3000/health_check; do sleep 1; done'
+          timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:8787/api/v1/musics; do sleep 1; done'
           timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:4000/lp; do sleep 1; done'
 
       - name: E2E
@@ -94,7 +81,7 @@ jobs:
       - name: Show server logs
         if: failure()
         run: |
-          tail -n 100 backend/log/test.log || true
+          tail -n 100 api/api.log || true
           tail -n 100 frontend/app/next.log || true
 
       - name: Upload the Playwright report

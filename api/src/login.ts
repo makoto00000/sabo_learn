@@ -32,7 +32,7 @@ const find = (db: D1Database, uid: string) =>
   db.prepare("SELECT id, name, email, birthday, coin FROM users WHERE provider = 'google' AND uid = ?").bind(uid).first<User>();
 
 // null when the name or the address cannot be used
-async function register(db: D1Database, uid: string, name: unknown, email: unknown): Promise<User | null> {
+export async function register(db: D1Database, uid: string, name: unknown, email: unknown): Promise<User | null> {
   if (typeof name !== "string" || !name.trim()) return null;
   if (typeof email !== "string" || email.length > 255 || !EMAIL.test(email)) return null;
   try {
