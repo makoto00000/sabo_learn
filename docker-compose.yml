@@ -1,5 +1,4 @@
-version: "3.8"
-
+# `make setup` starts api, front and websocket (Makefile). The values in ${} come from .env.
 services:
   db:
     image: mysql:8.2
@@ -17,16 +16,22 @@ services:
   api:
     image: node:24
     working_dir: /api
-    command: sh -c "npm ci && npm run dev -- --ip 0.0.0.0"
+    # npm run dev also makes the tables and puts in the musics and wallpapers (migrations/).
+    command: sh -c 'npm ci && npm run dev -- --ip 0.0.0.0 --var "GOOGLE_CLIENT_ID:$$GOOGLE_CLIENT_ID"'
     volumes:
       - ./api:/api
       - api-node-modules:/api/node_modules
+      - api-data:/api/.wrangler
     environment:
       WRANGLER_SEND_METRICS: "false"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8787/api/v1/musics').then((r) => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      start_period: 10m
     ports:
       - 8787:8787
-    tty: true
-    stdin_open: true
+    # No tty: with one, wrangler asks before it makes the tables, and waits for an answer.
 
   # The API before that. Nothing calls it. contract/ is recorded with it.
   rails:
@@ -50,6 +55,7 @@ services:
     build: ./frontend/
     volumes:
       - ./frontend/app:/front
+      - front-node-modules:/front/node_modules
     ports:
       - 4000:4000
     command: sh -c "npm install && npm run dev"
@@ -59,17 +65,37 @@ services:
       - CHOKIDAR_USEPOLLING=true
       - API_URL=http://api:8787
       - NEXT_PUBLIC_API_URL=http://api:8787
+      - NEXT_PUBLIC_ROOT_URL=https://localhost:4000
+      - NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:3001
+      - NEXTAUTH_URL=https://localhost:4000
+      - NEXTAUTH_SECRET=only-for-this-machine
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+    healthcheck:
+      # The certificate is made on this machine, so it cannot be verified.
+      test: ["CMD-SHELL", "NODE_TLS_REJECT_UNAUTHORIZED=0 node -e \"fetch('https://localhost:4000/lp').then((r) => process.exit(r.ok ? 0 : 1))\""]
+      interval: 5s
+      timeout: 60s
+      start_period: 10m
 
   websocket:
     build: ./socket-server/
     volumes:
       - ./socket-server:/socket-server
+      - websocket-node-modules:/socket-server/node_modules
     ports:
       - 3001:3001
     command: sh -c "npm install && npm install nodemon -g && nodemon server.js"
     tty: true
     stdin_open: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/healthcheck').then((r) => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      start_period: 10m
 
 volumes:
   mysql-data:
   api-node-modules:
+  api-data:
+  front-node-modules:
+  websocket-node-modules:

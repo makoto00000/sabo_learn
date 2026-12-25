@@ -17,6 +17,26 @@
 
 URL: <https://zenn.dev/makoto00000/articles/c951f56eeff777>
 
+## 手元で動かす
+
+Dockerが要る。
+
+```sh
+make setup
+```
+
+1. 1回目は `.env` ができて止まる。足りない値の名前が出るので、`.env` に書く
+2. もう一度 `make setup` を動かす。画面、API、通話の接続サーバーが起動し、音楽と壁紙のデータが入る
+3. `使えます` と出たら https://localhost:4000 を開き、Googleでログインする
+
+`.env` に書く2つの値は、[Google Cloudの画面](https://console.cloud.google.com/auth/clients)で「ウェブ アプリケーション」のクライアントを作ると表示される。リダイレクトURIには `https://localhost:4000/api/auth/callback/google` を登録する。
+
+| コマンド | すること |
+|---|---|
+| `make up` | 起動する |
+| `make down` | 止める。データは残る |
+| `make reset` | 止めて、手元のデータを消す |
+
 ## 使用技術
 
 - Backend: Rails ( API mode / Rspec / rubocop ) + Nginx

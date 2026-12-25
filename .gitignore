@@ -4,3 +4,6 @@ node_modules
 
 # The key for sending errors (infra/setup.sh)
 /infra/sender.env
+
+# Values for this machine (.env.example)
+/.env
