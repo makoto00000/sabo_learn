@@ -9,9 +9,9 @@ jest.mock("react-intersection-observer", () => ({
 
 describe("Lp", () => {
   it.each([
-    ["シンプルな画面構成", "/lp/feature_card1.png"],
-    ["サボり判定", "/lp/feature_card2.png"],
-    ["作業時間をポイント化", "/lp/feature_card3.png"],
+    ["シンプルな画面構成", "/lp/feature_card1.webp"],
+    ["サボり判定", "/lp/feature_card2.webp"],
+    ["作業時間をポイント化", "/lp/feature_card3.webp"],
   ])("特徴カード「%s」に %s を表示する", (title, path) => {
     render(<Lp />);
 

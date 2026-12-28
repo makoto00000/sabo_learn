@@ -9,9 +9,9 @@ jest.mock("react-intersection-observer", () => ({
 
 describe("Lpの使い方", () => {
   it.each([
-    [/STEP\.1/, "/lp/howto_step1.png", "step1_image"],
-    [/STEP\.2/, "/lp/howto_step2.png", "step2_image"],
-    [/STEP\.3/, "/lp/howto_step3.png", "step3_image"],
+    [/STEP\.1/, "/lp/howto_step1.webp", "step1_image"],
+    [/STEP\.2/, "/lp/howto_step2.webp", "step2_image"],
+    [/STEP\.3/, "/lp/howto_step3.webp", "step3_image"],
   ])("%s のスマホ用とPC用の画像に %s を表示する", (title, path, alt) => {
     render(<Lp />);
 
