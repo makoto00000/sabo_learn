@@ -1,16 +1,18 @@
 import { Hono } from "hono";
 import { addCoin } from "./coin";
-import { login } from "./login";
+import { login, loginWithCookie } from "./login";
 import { savePlaylist } from "./playlist";
 import { report } from "./report";
 import { setMultiWallpaper, setSoloWallpaper } from "./room";
-import { authenticate, type Variables } from "./session";
+import { authenticate, fromOurPage, logOut, type Variables } from "./session";
 import { buyMusic, buyWallpaper, musicsForSale, wallpapersForSale } from "./shop";
 import { currentUser, finishGuide } from "./user";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.post("/auth/google/callback", login);
+app.post("/api/v1/session", fromOurPage, loginWithCookie);
+app.delete("/api/v1/session", fromOurPage, logOut);
 app.get("/api/v1/musics", musicsForSale);
 app.get("/api/v1/wallpapers", wallpapersForSale);
 

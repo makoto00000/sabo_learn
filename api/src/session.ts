@@ -1,10 +1,12 @@
 import type { Context, Next } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
 export type Variables = { userId: number };
 export type App = Context<{ Bindings: Env; Variables: Variables }>;
 
-// As long as the cookie in which the frontend keeps the token (frontend/app/src/app/utils/Cookie.ts)
+// As long as the cookie in which Next.js keeps the token (frontend/app/src/app/utils/Cookie.ts)
 const LIFETIME = 24 * 60 * 60 * 1000;
+const COOKIE = "token";
 
 // The token is random and only its hash is saved, so there is no key to keep secret.
 export async function startSession(db: D1Database, userId: number): Promise<string> {
@@ -19,8 +21,29 @@ export async function startSession(db: D1Database, userId: number): Promise<stri
   return token;
 }
 
+export const giveCookie = (c: Context, token: string) =>
+  setCookie(c, COOKIE, token, { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: LIFETIME / 1000 });
+
+export async function logOut(c: Context<{ Bindings: Env }>) {
+  const token = getCookie(c, COOKIE);
+  if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await hash(token)).run();
+  deleteCookie(c, COOKIE, { path: "/", secure: true });
+  return c.body(null, 204);
+}
+
+// The browser adds the cookie to a request by itself, even when another site makes it. Only our own page may change
+// something that way. A page cannot change these two headers. Sec-Fetch-Site is missing in old browsers.
+export async function fromOurPage(c: Context, next: Next) {
+  const site = c.req.header("sec-fetch-site");
+  const ours = site ? site === "same-origin" : c.req.header("origin") === new URL(c.req.url).origin;
+  if (!ours) return c.json({ error: "Forbidden" }, 403);
+  await next();
+}
+
+// The token comes in the header from the server of Next.js, and in the cookie from the browser.
 export async function authenticate(c: App, next: Next) {
-  const token = c.req.header("authorization")?.split(" ")[1];
+  const header = c.req.header("authorization");
+  const token = header === undefined ? getCookie(c, COOKIE) : header.split(" ")[1];
   const session =
     token &&
     (await c.env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?")
@@ -28,6 +51,7 @@ export async function authenticate(c: App, next: Next) {
       .first<{ user_id: number }>());
   if (!session) return c.json({ error: "Unauthorized" }, 401);
   c.set("userId", session.user_id);
+  if (header === undefined && c.req.method !== "GET") return fromOurPage(c, next);
   await next();
 }
 

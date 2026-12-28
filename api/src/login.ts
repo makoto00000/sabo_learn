@@ -1,13 +1,23 @@
 import type { Context } from "hono";
 import { Invalid, KeysUnavailable, verifyIdToken } from "./google";
-import { startSession } from "./session";
+import { giveCookie, startSession } from "./session";
 
 type User = { id: number; name: string; email: string; birthday: string | null; coin: number };
 type NewUser = { uid: string; name: string; email: string };
 
 const EMAIL = /^[\w+\-.]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]+$/i;
 
-export async function login(c: Context<{ Bindings: Env }>) {
+// For the server of Next.js, which puts the token in a cookie itself
+export const login = (c: Context<{ Bindings: Env }>) => logIn(c, (user, token) => c.json({ user: { ...user, token } }));
+
+// For the browser, which must not see the token
+export const loginWithCookie = (c: Context<{ Bindings: Env }>) =>
+  logIn(c, (user, token) => {
+    giveCookie(c, token);
+    return c.json({ user });
+  });
+
+async function logIn(c: Context<{ Bindings: Env }>, answer: (user: Omit<User, "id">, token: string) => Response) {
   const failed = (status: 401 | 422 | 503, reason: string) => {
     console.warn(`Google login failed: ${reason}`);
     return c.json({ error: "ログインに失敗しました" }, status);
@@ -20,7 +30,7 @@ export async function login(c: Context<{ Bindings: Env }>) {
     if (!user) return failed(422, "cannot register");
 
     const { name, email, birthday, coin } = user;
-    return c.json({ user: { name, email, birthday, coin, token: await startSession(c.env.DB, user.id) } });
+    return answer({ name, email, birthday, coin }, await startSession(c.env.DB, user.id));
   } catch (error) {
     if (error instanceof Invalid) return failed(401, error.message);
     if (error instanceof KeysUnavailable) return failed(503, error.message);
