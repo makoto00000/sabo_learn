@@ -139,7 +139,7 @@ export default function Lp() {
           <div className={styles.mainVisual}>
             <Image
               className={styles.mainVisualImage}
-              src="/lp/main_visual.png"
+              src="/lp/main_visual.webp"
               width={1440}
               height={736}
               sizes="100vw"
@@ -208,7 +208,7 @@ export default function Lp() {
               <div className={styles.cardTitle}>シンプルな画面構成</div>
               <Image
                 className={styles.cardImage}
-                src="/lp/feature_card1.png"
+                src="/lp/feature_card1.webp"
                 width={300}
                 height={189}
                 sizes="100vw"
@@ -235,7 +235,7 @@ export default function Lp() {
               <div className={styles.cardTitle}>サボり判定</div>
               <Image
                 className={styles.cardImage}
-                src="/lp/feature_card2.png"
+                src="/lp/feature_card2.webp"
                 width={300}
                 height={189}
                 sizes="100vw"
@@ -260,7 +260,7 @@ export default function Lp() {
               <div className={styles.cardTitle}>作業時間をポイント化</div>
               <Image
                 className={styles.cardImage}
-                src="/lp/feature_card3.png"
+                src="/lp/feature_card3.webp"
                 width={300}
                 height={189}
                 sizes="100vw"
@@ -291,7 +291,7 @@ export default function Lp() {
                 </h3>
                 <Image
                   className={styles.stepImageSp}
-                  src="/lp/howto_step1.png"
+                  src="/lp/howto_step1.webp"
                   width={400}
                   height={252}
                   sizes="100vw"
@@ -312,7 +312,7 @@ export default function Lp() {
               </div>
               <Image
                 className={styles.stepImage}
-                src="/lp/howto_step1.png"
+                src="/lp/howto_step1.webp"
                 width={400}
                 height={252}
                 sizes="100vw"
@@ -333,7 +333,7 @@ export default function Lp() {
                 </h3>
                 <Image
                   className={styles.stepImageSp}
-                  src="/lp/howto_step2.png"
+                  src="/lp/howto_step2.webp"
                   width={400}
                   height={252}
                   sizes="100vw"
@@ -352,7 +352,7 @@ export default function Lp() {
               </div>
               <Image
                 className={styles.stepImage}
-                src="/lp/howto_step2.png"
+                src="/lp/howto_step2.webp"
                 width={400}
                 height={252}
                 sizes="100vw"
@@ -373,7 +373,7 @@ export default function Lp() {
                 </h3>
                 <Image
                   className={styles.stepImageSp}
-                  src="/lp/howto_step3.png"
+                  src="/lp/howto_step3.webp"
                   width={400}
                   height={252}
                   sizes="100vw"
@@ -392,7 +392,7 @@ export default function Lp() {
               </div>
               <Image
                 className={styles.stepImage}
-                src="/lp/howto_step3.png"
+                src="/lp/howto_step3.webp"
                 width={400}
                 height={252}
                 sizes="100vw"
