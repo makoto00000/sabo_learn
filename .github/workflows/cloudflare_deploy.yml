@@ -5,7 +5,7 @@ name: Cloudflare Deploy
 #   apply  waits until a person approves it, then makes the changes
 # Setting it up and removing it: infra/README.md. Until the variable CLOUDFLARE_DEPLOY is "true", it does nothing.
 # To run it again without a merge:   gh workflow run cloudflare_deploy.yml
-# To see how much CPU time the API uses:   gh workflow run cloudflare_deploy.yml -f measure=true
+# To see how much CPU time the API and the screens use:   gh workflow run cloudflare_deploy.yml -f measure=true
 # To remove everything, infra/setup.sh down runs it with destroy=true.
 
 on:
@@ -24,6 +24,12 @@ on:
       - "api/build.mjs"
       - "api/wrangler.jsonc"
       - "api/package-lock.json"
+      - "frontend/app/src/**"
+      - "frontend/app/public/**"
+      - "frontend/app/next.config.mjs"
+      - "frontend/app/open-next.config.ts"
+      - "frontend/app/wrangler.jsonc"
+      - "frontend/app/package-lock.json"
       - ".github/workflows/cloudflare_deploy.yml"
   workflow_dispatch:
     inputs:
@@ -32,7 +38,7 @@ on:
         type: boolean
         default: false
       measure:
-        description: After the deploy, call the API for 10 minutes and show its CPU time
+        description: After the deploy, call the API and the screens for 10 minutes and show their CPU time
         type: boolean
         default: false
 
@@ -74,6 +80,7 @@ jobs:
       - name: Build the Workers
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
+          (cd frontend/app && npm ci && npm run build:cloudflare)
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -126,6 +133,7 @@ jobs:
       - name: Build the Workers
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
+          (cd frontend/app && npm ci && npm run build:cloudflare)
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -152,11 +160,13 @@ jobs:
           if [ -z "$DESTROY" ]; then
             receiver=$(terraform output -raw error_receiver_address)
             api=$(terraform output -raw api_address)
-            printf '::add-mask::%s\n' "$receiver" "$api"
-            printf '%s\n' "ERROR_RECEIVER_ADDRESS=$receiver" "API_ADDRESS=$api" >> "$GITHUB_ENV"
+            front=$(terraform output -raw front_address)
+            printf '::add-mask::%s\n' "$receiver" "$api" "$front"
+            printf '%s\n' "ERROR_RECEIVER_ADDRESS=$receiver" "API_ADDRESS=$api" "FRONT_ADDRESS=$front" >> "$GITHUB_ENV"
           fi
 
-      # A new address can take some minutes to work. The API must refuse a caller who has not logged in.
+      # A new address can take some minutes to work. The API must refuse a caller who has not logged in,
+      # and the home screen, which asks the API who that is, sends them to another page.
       - name: Check that they answer
         if: ${{ !inputs.destroy }}
         env:
@@ -175,6 +185,8 @@ jobs:
           }
           check error-receiver "$ERROR_RECEIVER_ADDRESS" /errors "$READ_KEY" 200
           check api "$API_ADDRESS" /api/v1/user nobody 401
+          check front "$FRONT_ADDRESS" /lp nobody 200
+          check front "$FRONT_ADDRESS" / nobody 307
 
       - name: Measure the CPU time
         if: ${{ inputs.measure && !inputs.destroy }}
@@ -184,4 +196,4 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           set -o pipefail
-          ADDRESS=$API_ADDRESS node infra/measure_api.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node infra/measure.mjs | tee -a "$GITHUB_STEP_SUMMARY"
