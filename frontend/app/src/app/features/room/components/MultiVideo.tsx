@@ -6,10 +6,10 @@ import React from "react";
 import { useWebRTC } from "../hooks/useWebRTC";
 
 type MyVideoProps = {
-  videoFrameRef: RefObject<HTMLDivElement>;
-  videoRef: RefObject<HTMLVideoElement>;
-  canvasRef: RefObject<HTMLCanvasElement>;
-  statusRef: RefObject<HTMLParagraphElement>;
+  videoFrameRef: RefObject<HTMLDivElement | null>;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  statusRef: RefObject<HTMLParagraphElement | null>;
   // handleIsConnecting: (isConnecting: boolean) => void;
   userName: string;
 };

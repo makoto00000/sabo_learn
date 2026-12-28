@@ -2,7 +2,7 @@ import { getCookie } from "@/app/utils/Cookie";
 import { User } from "@/app/types/User";
 
 export const getCurrentUser: () => Promise<User | null> = async () => {
-  const token = getCookie("token");
+  const token = await getCookie("token");
 
   try {
     const res = await fetch(`${process.env.API_URL}/api/v1/user`, {

@@ -10,8 +10,8 @@ export default function ConnectVideo({
 }: {
   socketId: string;
   stream: MediaStream;
-  videoFrameRef: RefObject<HTMLDivElement>;
-  statusRef: RefObject<HTMLParagraphElement>;
+  videoFrameRef: RefObject<HTMLDivElement | null>;
+  statusRef: RefObject<HTMLParagraphElement | null>;
   userName: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);

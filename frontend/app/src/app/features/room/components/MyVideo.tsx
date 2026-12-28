@@ -4,10 +4,10 @@ import { RefObject, useEffect, useState } from "react";
 import styles from "./MyVideo.module.scss";
 
 type MyVideoProps = {
-  videoFrameRef: RefObject<HTMLDivElement>;
-  videoRef: RefObject<HTMLVideoElement>;
-  canvasRef: RefObject<HTMLCanvasElement>;
-  statusRef: RefObject<HTMLParagraphElement>;
+  videoFrameRef: RefObject<HTMLDivElement | null>;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  statusRef: RefObject<HTMLParagraphElement | null>;
 };
 
 export default function MyVideo({

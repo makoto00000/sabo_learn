@@ -29,7 +29,7 @@ export type Music = {
   image: string
   src: string
   price: number
-  ref: RefObject<HTMLAudioElement> | null
+  ref: RefObject<HTMLAudioElement | null> | null
 }
 
 export type Playlist = {

@@ -5,7 +5,7 @@ import { getCookie } from "./Cookie";
 import { Music, User, Wallpaper } from "../types/User";
 
 export async function addCoinAction(time: number, coin: number) {
-  const token = getCookie("token");
+  const token = await getCookie("token");
   const res = await fetch(`${process.env.API_URL}/api/v1/user/coin`, {
     method: "PUT",
     headers: {
@@ -23,7 +23,7 @@ export async function addCoinAction(time: number, coin: number) {
 }
 
 export async function registerPlaylist(musicIds: number[]) {
-  const token = getCookie("token");
+  const token = await getCookie("token");
   const res = await fetch(`${process.env.API_URL}/api/v1/user/playlist`, {
     method: "PUT",
     headers: {
@@ -41,7 +41,7 @@ export async function registerPlaylist(musicIds: number[]) {
 }
 
 export async function registerWallpaper(roomType: "solo" | "multi",wallpaperId: number) {
-  const token = getCookie("token");
+  const token = await getCookie("token");
 
   const res = await fetch(`${process.env.API_URL}/api/v1/user/wallpaper/${roomType}`, {
     method: "PUT",
@@ -60,7 +60,7 @@ export async function registerWallpaper(roomType: "solo" | "multi",wallpaperId: 
 }
 
 export async function buyMusic(musicId: number) {
-  const token = getCookie("token");
+  const token = await getCookie("token");
 
   const res = await fetch(`${process.env.API_URL}/api/v1/user/music/${musicId}`, {
     method: "POST",
@@ -77,7 +77,7 @@ export async function buyMusic(musicId: number) {
 }
 
 export async function buyWallpaper(wallpaperId: number) {
-  const token = getCookie("token");
+  const token = await getCookie("token");
 
   const res = await fetch(`${process.env.API_URL}/api/v1/user/wallpaper/${wallpaperId}`, {
     method: "POST",
@@ -93,7 +93,7 @@ export async function buyWallpaper(wallpaperId: number) {
 }
 
 export async function changeFalseIsNewUser() {
-  const token = getCookie("token");
+  const token = await getCookie("token");
 
   const res = await fetch(`${process.env.API_URL}/api/v1/user/isNewUser`, {
     method: "PUT",
