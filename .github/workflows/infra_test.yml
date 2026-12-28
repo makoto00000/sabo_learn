@@ -10,7 +10,6 @@ on:
       - "error-receiver/migrations/**"
       - "api/wrangler.jsonc"
       - "api/migrations/**"
-      - "frontend/app/wrangler.jsonc"
       - ".github/workflows/infra_test.yml"
 
 permissions:

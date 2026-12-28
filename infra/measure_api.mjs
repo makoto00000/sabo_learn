@@ -1,17 +1,16 @@
-// Asks the API and the screens that are live how much CPU time they use, and whether the free plan (10 ms for a request) stops it.
+// Asks the API that is live how much CPU time it uses, and whether the free plan (10 ms for a request) stops it.
 // The free plan lets requests go over for some minutes and then stops all of them, so this keeps asking for a while.
 // Run by .github/workflows/cloudflare_deploy.yml with measure=true. The output is public: it has no address in it.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const { CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, API_ADDRESS, FRONT_ADDRESS, GOOGLE_CLIENT_ID, MINUTES = "10" } = process.env;
+const { CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ADDRESS, GOOGLE_CLIENT_ID, MINUTES = "10" } = process.env;
 const API = process.env.CLOUDFLARE_API_BASE_URL ?? "https://api.cloudflare.com/client/v4";
 const GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
 const LIMIT = 10;
-const WORKERS = { api: "sabo-learn-api", front: "sabo-learn-front" };
-const withScheme = (address) => `${address.includes("://") ? "" : "https://"}${address}`.replace(/\/$/, "");
-const addresses = { api: withScheme(API_ADDRESS), front: withScheme(FRONT_ADDRESS) };
+const WORKER = "sabo-learn-api";
+const address = `${ADDRESS.includes("://") ? "" : "https://"}${ADDRESS}`.replace(/\/$/, "");
 
 async function cloudflare(path, body) {
   const response = await fetch(`${API}/accounts/${CLOUDFLARE_ACCOUNT_ID}${path}`, {
@@ -49,15 +48,15 @@ async function fakeIdToken() {
   return `${encode({ alg: "RS256", kid: keys[0].kid })}.${encode(claims)}.${randomBytes(256).toString("base64url")}`;
 }
 
-const events = { api: [], front: [] };
-function watch(worker) {
-  const tail = spawn("npx", ["wrangler", "tail", WORKERS[worker], "--format", "json"], { cwd: new URL("../api", import.meta.url), stdio: ["ignore", "pipe", "inherit"], detached: true });
+const events = [];
+function watch() {
+  const tail = spawn("npx", ["wrangler", "tail", WORKER, "--format", "json"], { cwd: new URL("../api", import.meta.url), stdio: ["ignore", "pipe", "inherit"], detached: true });
   let text = "";
   tail.stdout.setEncoding("utf8").on("data", (chunk) => {
     text += chunk;
     for (let end; (end = text.indexOf("\n}\n")) >= 0; text = text.slice(end + 3)) {
       try {
-        events[worker].push(JSON.parse(text.slice(text.indexOf("{"), end + 2)));
+        events.push(JSON.parse(text.slice(text.indexOf("{"), end + 2)));
       } catch {
         // Not an event
       }
@@ -68,9 +67,8 @@ function watch(worker) {
 
 const at = (sorted, part) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))];
 
-function report({ name, worker, path, statuses }) {
-  const pathname = path.split("?")[0];
-  const seen = events[worker].filter((event) => new URL(event.event?.request?.url ?? "http://none/").pathname === pathname);
+function report(name, path, statuses) {
+  const seen = events.filter((event) => new URL(event.event?.request?.url ?? "http://none/").pathname === path);
   const times = seen.map((event) => event.cpuTime).filter(Number.isFinite).sort((a, b) => a - b);
   const counts = Object.entries(Object.groupBy(statuses, String)).map(([status, all]) => `${status}が${all.length}回`).join("、");
   const stopped = seen.filter((event) => event.outcome === "exceededCpu").length;
@@ -78,51 +76,32 @@ function report({ name, worker, path, statuses }) {
   return `| ${name} | ${counts} | ${times.length} | ${cpu} | ${times.filter((t) => t > LIMIT).length} | ${stopped} |`;
 }
 
-// A screen sends a user it does not know to another page, so a redirect is an answer of its own here.
-async function send({ worker, path, init }) {
-  try {
-    const response = await fetch(`${addresses[worker]}${path}`, { redirect: "manual", ...init, signal: AbortSignal.timeout(20_000) });
-    await response.arrayBuffer();
-    return response.status;
-  } catch {
-    return "応答なし";
-  }
-}
+const send = (path, init) => fetch(`${address}${path}`, { ...init, signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => "応答なし");
 
-const cookie = { headers: { cookie: `token=${token}` } };
-const calls = [
-  { name: "API: 自分の情報", worker: "api", path: "/api/v1/user", ok: 200, init: { headers: { authorization: `Bearer ${token}` } } },
-  { name: "画面: LP", worker: "front", path: "/lp", ok: 200 },
-  { name: "画面: ホーム", worker: "front", path: "/", ok: 200, init: cookie },
-  { name: "画面: 部屋（1人）", worker: "front", path: "/soloroom", ok: 200, init: cookie },
-  { name: "画面: 画像の変換", worker: "front", path: "/_next/image?url=%2Flogo.png&w=256&q=75", ok: 200 },
-];
-const tails = Object.keys(WORKERS).map(watch);
+const statuses = { user: [], login: [] };
+const tail = watch();
 try {
   await addUser();
-  if (GOOGLE_CLIENT_ID) {
-    const init = { method: "POST", body: JSON.stringify({ id_token: await fakeIdToken() }) };
-    calls.push({ name: "API: ログインの確認（偽の署名なので、401が正しい）", worker: "api", path: "/auth/google/callback", ok: 401, init });
-  }
-  for (const call of calls) call.statuses = [];
+  const body = GOOGLE_CLIENT_ID && JSON.stringify({ id_token: await fakeIdToken() });
   await sleep(10_000);
   for (const end = Date.now() + Number(MINUTES) * 60_000; Date.now() < end; await sleep(1000)) {
-    for (const call of calls) call.statuses.push(await send(call));
+    statuses.user.push(await send("/api/v1/user", { headers: { authorization: `Bearer ${token}` } }));
+    if (body) statuses.login.push(await send("/auth/google/callback", { method: "POST", body }));
   }
   await sleep(10_000);
 } finally {
   await sql("DELETE FROM users WHERE uid = ?1", uid);
   // npx starts more processes. Stopping only npx could leave them, and then this would never end.
-  for (const tail of tails) if (tail.exitCode === null) process.kill(-tail.pid);
+  if (tail.exitCode === null) process.kill(-tail.pid);
 }
 
-console.log(`${MINUTES}分間、順に呼び、1秒休むのをくり返した結果。無料プランの上限は1回${LIMIT}ミリ秒。\n`);
+console.log(`${MINUTES}分間、1秒おきに呼んだ結果。無料プランの上限は1回${LIMIT}ミリ秒。\n`);
 console.log("| 呼んだもの | 応答 | 測れた回数 | CPU時間（ミリ秒） | 上限を超えた回数 | 途中で止められた回数 |\n|---|---|---|---|---|---|");
-for (const call of calls) console.log(report(call));
-if (!GOOGLE_CLIENT_ID) console.log("\n変数 GOOGLE_CLIENT_ID がないので、ログインは測っていない。");
-for (const [worker, seen] of Object.entries(events)) {
-  if (seen.some((event) => Number.isFinite(event.cpuTime))) continue;
-  console.log(`\nCPU時間が記録に入っていなかった。Cloudflareの画面（Workers & Pages > ${WORKERS[worker]} > Metrics）で見る。`);
+console.log(report("自分の情報（200なら成功）", "/api/v1/user", statuses.user));
+if (statuses.login.length) console.log(report("ログインの確認（偽の署名なので、401なら成功）", "/auth/google/callback", statuses.login));
+else console.log("\n変数 GOOGLE_CLIENT_ID がないので、ログインは測っていない。");
+if (!events.some((event) => Number.isFinite(event.cpuTime))) {
+  console.log("\nCPU時間が記録に入っていなかった。Cloudflareの画面（Workers & Pages > sabo-learn-api > Metrics）で見る。");
   process.exitCode = 1;
 }
-if (calls.some(({ statuses, ok }) => statuses.some((status) => status !== ok))) process.exitCode = 1;
+if (statuses.user.some((s) => s !== 200) || statuses.login.some((s) => s !== 401)) process.exitCode = 1;
