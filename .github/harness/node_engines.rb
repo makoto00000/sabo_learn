@@ -29,7 +29,7 @@ module NodeEngines
   def node_versions(root, dir)
     parents = dir.split("/").each_index.map { |i| dir.split("/")[0..i].join("/") }
     docker = parents.flat_map { |d| Dir[File.join(root, d, "Dockerfile*")] }.sort.flat_map do |f|
-      File.read(f).scan(/^FROM .*?\bnode:(\d+\.\d+\.\d+)/).map { |(v)| [v, f] }
+      File.read(f).scan(/^FROM .*?\bnode:(\d+(?:\.\d+){0,2})/).map { |(v)| [v, f] }
     end
     jobs = Dir[File.join(root, ".github/workflows/*.y{a,}ml")].sort.flat_map do |f|
       (YAML.safe_load(File.read(f), aliases: true)["jobs"] || {}).values
@@ -38,6 +38,14 @@ module NodeEngines
         .map { |v| [v, f] }
     end
     (docker + jobs).uniq.group_by(&:first).transform_values { |list| list.map { |_, f| f.delete_prefix("#{root}/") } }
+  end
+
+  # "24" stands for the newest 24.x in setup-node and in Docker, and semver only reads three numbers.
+  # nil when the version is written in another way ("lts/*").
+  def newest(version)
+    return unless version.match?(/\A\d+(\.\d+){0,2}\z/)
+
+    (version.split(".") + %w[9999 9999]).first(3).join(".")
   end
 
   # Packages limited to another platform are in the lockfile but never installed on Linux x64.
@@ -61,8 +69,9 @@ module NodeEngines
     result = { "dir" => dir, "node" => versions, "updates" => [], "indirect" => [] }
     head = packages(head_lock)
     ranges = head.filter_map { |p| p["range"] }.uniq
-    pairs = versions.keys.product(ranges)
-    verdicts = versions.empty? ? nil : satisfies(pairs)
+    node = versions.keys.map { |v| newest(v) }
+    pairs = node.product(ranges)
+    verdicts = satisfies(pairs) unless node.empty? || node.include?(nil)
     return result.merge("unknown" => true) if verdicts.nil?
 
     outside = pairs.zip(verdicts).reject(&:last).map { |(_, range), _| range }

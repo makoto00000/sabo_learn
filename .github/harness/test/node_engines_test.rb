@@ -23,6 +23,7 @@ class NodeEnginesTest < Minitest::Test
   def test_node_versions_come_from_dockerfiles_and_the_workflow_of_that_directory
     Dir.mktmpdir do |root|
       { "frontend/Dockerfile" => "FROM node:21.5.0-slim\n", "socket/Dockerfile" => "FROM node:18.0.0\n",
+        "frontend/Dockerfile.production" => "FROM --platform=linux/x86_64 node:24-slim\n",
         "frontend/app/package-lock.json" => "{}", "Dockerfile" => "FROM ruby:3.2\n",
         ".github/workflows/f.yml" => <<~YML, ".github/workflows/s.yml" => <<~YML2 }.each do |path, text|
           on: pull_request
@@ -40,7 +41,7 @@ class NodeEnginesTest < Minitest::Test
         FileUtils.mkdir_p(File.dirname(File.join(root, path)))
         File.write(File.join(root, path), text)
       end
-      assert_equal({ "21.5.0" => ["frontend/Dockerfile"], "20.1.0" => [".github/workflows/f.yml"] },
+      assert_equal({ "21.5.0" => ["frontend/Dockerfile"], "24" => ["frontend/Dockerfile.production"], "20.1.0" => [".github/workflows/f.yml"] },
                    NodeEngines.node_versions(root, "frontend/app"))
     end
   end
@@ -67,6 +68,19 @@ class NodeEnginesTest < Minitest::Test
   def test_check_fails_an_update_when_any_declared_node_is_outside
     r = NodeEngines.check("d", { "22.1.0" => ["a"], "21.5.0" => ["b"] }, BASE, head, [{ name: "@x/direct" }])
     assert_equal false, r["updates"][0]["ok"]
+  end
+
+  # 2026-12-28: "24" was passed to semver as it is, and every range was called outside (#179, #186).
+  def test_check_takes_a_version_without_minor_or_patch_as_the_newest_one
+    { "24" => true, "24.3" => true, "20" => false }.each do |version, ok|
+      r = NodeEngines.check("api", { version => ["a"] }, BASE, head, [{ name: "@x/direct" }])
+      assert_equal ok, r["updates"][0]["ok"], version
+      assert_equal({ version => ["a"] }, r["node"], "the comment shows what the file says")
+    end
+  end
+
+  def test_check_says_unknown_when_a_node_version_cannot_be_read
+    assert_equal true, NodeEngines.check("d", { "lts/*" => ["a"], "24.1.0" => ["b"] }, BASE, head, UPDATES)["unknown"]
   end
 
   def test_check_says_unknown_when_no_node_version_is_declared
