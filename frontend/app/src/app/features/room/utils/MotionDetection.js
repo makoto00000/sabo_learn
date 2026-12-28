@@ -1,9 +1,18 @@
-export function loadOpenCv() {
-  const script = document.createElement("script");
+let loading;
 
-  script.src = "https://docs.opencv.org/3.4.0/opencv.js"; // ビルド済みのopenCV.jsを読み込む
-  script.async = true;
-  document.body.appendChild(script);
+// MotionDetectionが使うwindow.cvを用意する。約8MBあるので、部屋に入ったときに1回だけ読み込む
+export function loadOpenCv() {
+  loading ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/opencv/opencv.js"; // npmのopencv.js 1.2.1
+    script.onload = resolve;
+    script.onerror = () => {
+      loading = undefined;
+      reject(new Error("opencv.jsを読み込めなかった"));
+    };
+    document.body.appendChild(script);
+  });
+  return loading;
 }
 
 export class MotionDetection {

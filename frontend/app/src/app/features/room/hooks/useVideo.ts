@@ -1,7 +1,10 @@
 // ユーザーのビデオに関する処理
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MotionDetection } from "@/app/features/room/utils/MotionDetection";
+import {
+  loadOpenCv,
+  MotionDetection,
+} from "@/app/features/room/utils/MotionDetection";
 import { useScoreTimer } from "./useScoreTimer";
 import { useRouter } from "next/navigation";
 
@@ -130,17 +133,17 @@ export function useVideo() {
   }, []);
 
   async function successCallback() {
-    const video = videoRef.current;
     const fps = 1;
+    await loadOpenCv();
+    // 読み込みを待つ間に退室していれば、videoはない
+    const video = videoRef.current;
     if (video) {
-      video.oncanplay = () => {
-        new MotionDetection({
-          video,
-          onMove,
-          onStop,
-          fps,
-        });
-      };
+      new MotionDetection({
+        video,
+        onMove,
+        onStop,
+        fps,
+      });
     }
 
     function onMove() {
