@@ -55,7 +55,7 @@ const handler = NextAuth({
         });
         if (res.status === 200) {
           const data = await res.json();
-          setCookie("token", data.user.token);
+          await setCookie("token", data.user.token);
           return true;
         } else {
           return false;

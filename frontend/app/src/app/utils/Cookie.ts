@@ -1,13 +1,13 @@
 import { cookies } from 'next/headers'
 
-export const getCookie = (name: string) => {
-  const cookieStore = cookies();
+export const getCookie = async (name: string) => {
+  const cookieStore = await cookies();
   const cookie = cookieStore.get(name);
   return cookie?.value;
 }
 
-export const setCookie = (name: string, value: string) => {
-  cookies().set({
+export const setCookie = async (name: string, value: string) => {
+  (await cookies()).set({
     name: name,
     value: value,
     expires: Date.now() + 24 * 60 * 60 * 1000,
@@ -17,6 +17,6 @@ export const setCookie = (name: string, value: string) => {
   })
 }
 
-export const deleteCookie = (name: string) => {
-  cookies().delete(name)
+export const deleteCookie = async (name: string) => {
+  (await cookies()).delete(name)
 }

@@ -28,7 +28,7 @@ export default function useMusic({
 
   // アンマウント時に音楽を止める
   useEffect(() => {
-    let audioRef: React.RefObject<HTMLAudioElement> | null = null;
+    let audioRef: React.RefObject<HTMLAudioElement | null> | null = null;
     if (currentIndex) {
       audioRef = musics[currentIndex].ref;
     }

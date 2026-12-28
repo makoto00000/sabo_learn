@@ -14,18 +14,18 @@ export function useWebRTC({
   enterRoomSoundRef,
   exitRoomSoundRef,
 }: {
-  canvasRef: RefObject<HTMLCanvasElement>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
   // handleIsConnecting: (isConnecting: boolean) => void;
   userName: string;
-  enterRoomSoundRef: RefObject<HTMLAudioElement>;
-  exitRoomSoundRef: RefObject<HTMLAudioElement>;
+  enterRoomSoundRef: RefObject<HTMLAudioElement | null>;
+  exitRoomSoundRef: RefObject<HTMLAudioElement | null>;
 }) {
   const videoContainerRef = useRef<HTMLDivElement>(null);
   const peerConnections = useRef<{
     [socketId: string]: {
       peerConnection: RTCPeerConnection;
-      videoFrameRef: RefObject<HTMLDivElement>;
-      statusRef: RefObject<HTMLDivElement>;
+      videoFrameRef: RefObject<HTMLDivElement | null>;
+      statusRef: RefObject<HTMLDivElement | null>;
       userName: string;
       connectionCounter: number;
       iceCandidateQueue: RTCIceCandidateInit[];

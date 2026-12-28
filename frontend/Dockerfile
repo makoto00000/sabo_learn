@@ -1,4 +1,4 @@
-FROM node:21.5.0-slim
+FROM node:24.24.0-slim
 
 WORKDIR /front
 

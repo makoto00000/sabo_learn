@@ -1,46 +1,20 @@
-import {withSentryConfig} from '@sentry/nextjs';
+import { withSentryConfig } from "@sentry/nextjs/config";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
+  // The repository's root has a package-lock.json too, and Next.js would take that folder as the root.
+  turbopack: { root: import.meta.dirname },
+  // `next dev` would write an AGENTS.md, which tells every AI working here what to do.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default withSentryConfig(nextConfig, {
-// For all available options, see:
-// https://github.com/getsentry/sentry-webpack-plugin#options
-
-// Suppresses source map uploading logs during build
-silent: true,
-org: "makoto-hata",
-project: "sabolearn",
-}, {
-// For all available options, see:
-// https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/
-
-// Skip release creation and source map upload when no Sentry auth token is set (e.g. CI)
-disableServerWebpackPlugin: !process.env.SENTRY_AUTH_TOKEN,
-disableClientWebpackPlugin: !process.env.SENTRY_AUTH_TOKEN,
-
-// Upload a larger set of source maps for prettier stack traces (increases build time)
-widenClientFileUpload: true,
-
-// Transpiles SDK to be compatible with IE11 (increases bundle size)
-transpileClientSDK: true,
-
-// Uncomment to route browser requests to Sentry through a Next.js rewrite to circumvent ad-blockers.
-// This can increase your server load as well as your hosting bill.
-// Note: Check that the configured route will not match with your Next.js middleware, otherwise reporting of client-
-// side errors will fail.
-// tunnelRoute: "/monitoring",
-
-// Hides source maps from generated client bundles
-hideSourceMaps: true,
-
-// Automatically tree-shake Sentry logger statements to reduce bundle size
-disableLogger: true,
-
-// Enables automatic instrumentation of Vercel Cron Monitors.
-// See the following for more information:
-// https://docs.sentry.io/product/crons/
-// https://vercel.com/docs/cron-jobs
-automaticVercelMonitors: true,
+  silent: true,
+  org: "makoto-hata",
+  project: "sabolearn",
+  widenClientFileUpload: true,
+  // Without the token (CI, this machine), source maps cannot be sent, so they are not made either.
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
 });

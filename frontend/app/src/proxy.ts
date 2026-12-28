@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/app/utils/UserAPI";
 import { NextRequest, NextResponse } from "next/server";
 
 // 必要なときだけgetCurrentUserを実行することで読み込み速度向上
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (
     request.nextUrl.pathname === "/soloroom" ||
     request.nextUrl.pathname === "/multiroom"
