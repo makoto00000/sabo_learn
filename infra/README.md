@@ -1,12 +1,12 @@
 # infra
 
-Cloudflareで動かすものは、すべてTerraform（`main.tf`、`api.tf`、`front.tf`）で作り、Terraformで片付ける。
+Cloudflareで動かすものは、すべてTerraform（`main.tf` と `api.tf`）で作り、Terraformで片付ける。
 
 | Terraformが管理するもの | もとになるファイル |
 |---|---|
 | データベース（D1） | `infra/main.tf`、`infra/api.tf` |
 | データベースの中の表 | `error-receiver/migrations/`、`api/migrations/`。表を扱うリソースがないので、`terraform apply` の中からWranglerを呼ぶ |
-| Workerの設定、コード、公開 | `infra/main.tf` と `error-receiver/src/`、`infra/api.tf` と `api/src/`、`infra/front.tf` と `frontend/app/` |
+| Workerの設定、コード、公開 | `infra/main.tf` と `error-receiver/src/`、`infra/api.tf` と `api/src/` |
 
 `terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出して止まり、人が承認すると反映する。
 
@@ -17,13 +17,11 @@ Cloudflareで動かすものは、すべてTerraform（`main.tf`、`api.tf`、`f
 
 データベースが消える変更は、承認の前に失敗する。消せるのは、下の `down` だけ。
 
-`terraform_data` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。画面（`front`）は、ビルドのたびに中身が少し変わるので、ほかのものだけを変えたときも必ず出る。
+`terraform_data` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。
 
-画面からは、まだログインできない。ログインに要る鍵を渡していないため。
+## APIのCPU時間を測る
 
-## CPU時間を測る
-
-無料プランで使えるCPU時間は、1回のリクエストで10ミリ秒まで。公開したAPIと画面を10分間呼び、かかった時間を表にする。
+無料プランで使えるCPU時間は、1回のリクエストで10ミリ秒まで。公開したAPIを10分間呼び、かかった時間を表にする。
 
 ```sh
 gh workflow run cloudflare_deploy.yml -f measure=true

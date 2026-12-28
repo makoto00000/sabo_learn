@@ -15,11 +15,6 @@
 /.next/
 /out/
 
-# Cloudflare Workers (npm run build:cloudflare)
-/.open-next/
-/.wrangler/
-/dist/
-
 # production
 /build
 
