@@ -182,7 +182,7 @@ down() {
   no_deploy_running
   echo "次のものを消す。保存したエラーやユーザーも消え、元に戻せない。"
   echo "  Terraformで作ったもの: Workerとデータベース"
-  echo "  upで準備したもの: Cloudflareのバケット（$BUCKET）とトークン2つ、GitHub（$REPO）のenvironment 2つ、secrets、変数"
+  echo "  upで準備したもの: Cloudflareのバケット（${BUCKET}）とトークン2つ、GitHub（${REPO}）のenvironment 2つ、secrets、変数"
   local answer left=0
   read -r -p "消すなら delete と入力する: " answer || true
   [ "$answer" = delete ] || stop "何も消していない"

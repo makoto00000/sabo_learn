@@ -160,4 +160,14 @@ class InfraSetupTest < Minitest::Test
       assert_empty calls.grep(/^cf/)
     end
   end
+
+  # 2026-12-28: `down` stopped at "$BUCKET（" on macOS (#196). Its bash 3.2 reads the bracket as part of the name,
+  # and the bash of the CI does not, so this looks at the text.
+  def test_a_variable_before_a_japanese_character_has_braces
+    root = File.expand_path("../../..", __dir__)
+    bad = Dir[File.join(root, "{infra,.github/harness}/**/*.sh")].flat_map do |f|
+      File.readlines(f, encoding: "UTF-8").each_with_index.filter_map { |l, i| "#{f.delete_prefix("#{root}/")}:#{i + 1}" if l.match?(/\$\w+[^\x00-\x7F]/) }
+    end
+    assert_empty bad
+  end
 end
