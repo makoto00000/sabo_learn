@@ -5,8 +5,7 @@
 #   infra/setup.sh down    run "terraform destroy" in GitHub Actions, then remove what up prepared
 #
 # Run it yourself, not through an AI: while it runs, it is logged in to Cloudflare. The login is kept in a temporary
-# folder and ended when the script stops. The tokens go straight to GitHub and are never shown. The key for sending
-# errors is only kept here, in infra/sender.env, because a backend needs it.
+# folder and ended when the script stops. The tokens and the key go straight to GitHub and are never shown.
 set -euo pipefail
 
 REPO=makoto00000/sabo_learn
@@ -16,7 +15,6 @@ READ_TOKEN=sabo-learn-plan
 WRITE_TOKEN=sabo-learn-deploy
 WORKFLOW=cloudflare_deploy.yml
 SCOPES="account:read account_api_tokens:create d1.write workers-r2.write workers-r2-bucket-item.write workers-scripts.write"
-SENDER_FILE=${SENDER_FILE:-$(dirname "$0")/sender.env}
 API=${CLOUDFLARE_API_BASE_URL:-https://api.cloudflare.com/client/v4}
 
 say() { echo "・$*"; }
@@ -122,17 +120,15 @@ up() {
     stop "GitHubのenvironmentに、承認する人を設定できなかった"
   say "GitHubに、承認の仕組みを用意した"
 
-  local old read_token write_token ingest_key read_key subdomain
+  local old read_token write_token read_key subdomain
   old=$(tokens)
   read_token=$(make_token "$READ_TOKEN" "D1 Read" "Workers R2 Storage Read" "Workers Scripts Read")
   printf %s "$read_token" | set_secret CLOUDFLARE_READ_TOKEN --env cloudflare-plan
   write_token=$(make_token "$WRITE_TOKEN" "D1 Write" "Workers R2 Storage Write" "Workers Scripts Write")
   printf %s "$write_token" | set_secret CLOUDFLARE_API_TOKEN --env cloudflare
   for id in $old; do cf accounts tokens delete "$id" --force > /dev/null; done
-  ingest_key=$(openssl rand -hex 32)
   read_key=$(openssl rand -hex 32)
   printf %s "$read_key" | set_secret ERROR_RECEIVER_READ_KEY
-  gh variable set ERROR_RECEIVER_INGEST_KEY_SHA256 --repo "$REPO" --body "$(sha256 "$ingest_key")" > /dev/null
   gh variable set ERROR_RECEIVER_READ_KEY_SHA256 --repo "$REPO" --body "$(sha256 "$read_key")" > /dev/null
   printf %s "$CLOUDFLARE_ACCOUNT_ID" | set_secret CLOUDFLARE_ACCOUNT_ID
   say "トークンと鍵を作り、GitHubに登録した"
@@ -142,8 +138,6 @@ up() {
     stop "workers.devのサブドメインが分からない。Cloudflareの画面（Workers & Pages）を開いて決めてから、もう一度動かす"
   log_out
   local address="https://$WORKER.$subdomain.workers.dev/errors"
-  rm -f "$SENDER_FILE"
-  (umask 077; printf 'ERROR_RECEIVER_URL=%s\nERROR_RECEIVER_KEY=%s\n' "$address" "$ingest_key" > "$SENDER_FILE")
 
   gh variable set CLOUDFLARE_DEPLOY --repo "$REPO" --body true > /dev/null
   run_terraform
@@ -169,7 +163,7 @@ tokens() { token_ids "$READ_TOKEN" && token_ids "$WRITE_TOKEN"; }
 environments() { gh api "repos/$REPO/environments" --jq '.environments[].name | select(. == "cloudflare" or . == "cloudflare-plan")'; }
 variables() {
   gh variable list --repo "$REPO" --json name \
-    --jq '.[].name | select(. == "CLOUDFLARE_DEPLOY" or . == "ERROR_RECEIVER_INGEST_KEY_SHA256" or . == "ERROR_RECEIVER_READ_KEY_SHA256")'
+    --jq '.[].name | select(. == "CLOUDFLARE_DEPLOY" or . == "ERROR_RECEIVER_READ_KEY_SHA256")'
 }
 address_secret() { gh secret list --repo "$REPO" --json name --jq '.[].name | select(. == "ERROR_RECEIVER_URL")'; }
 secrets() {
@@ -212,7 +206,6 @@ down() {
     set -- $step
     if remove_each "$2" "$3"; then say "$1: 残っていない"; else echo "$1: 消せなかった" >&2; left=1; fi
   done
-  rm -f "$SENDER_FILE"
   [ "$left" = 0 ] || stop "消せなかったものがある。もう一度動かすか、画面から消す"
   say "完了。CloudflareのアカウントとR2の契約は残っている"
 }

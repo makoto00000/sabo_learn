@@ -1,6 +1,6 @@
 # Judges what Claude changed for a labelled issue (.github/workflows/issue_attempt.yml, issue_plan.yml).
 #   issue_change.rb inspect PLAN.json            problems of the staged change, or nothing (run in the checkout)
-#   issue_change.rb areas                        frontend=true|false and backend=true|false for the staged change
+#   issue_change.rb areas                        frontend=true|false and api=true|false for the staged change
 #   issue_change.rb tests DIR                    staged test files under DIR, relative to it
 #   issue_change.rb shown EXECUTION.json         Claude's answers, without text that may not be public
 #   issue_change.rb title PLAN.json                            the pull request title
@@ -11,11 +11,11 @@ require_relative "issue_plan"
 
 module IssueChange
   MAX_LINES = 300
-  TEST = %r{\Afrontend/app/__tests__/.+\.test\.tsx?\z|\Abackend/spec/.+_spec\.rb\z}
-  OFF = /eslint-disable|@ts-(?:ignore|expect-error|nocheck)|rubocop:(?:disable|todo)|:nocov:/
-  SKIPPED = /\b(?:it|test|describe|context)\.(?:skip|only|todo)\b|\b[xf](?:it|test|describe|context|specify)\b|^\s*(?:skip|pending)\b|\bskip:|\bpending:/
-  CASES = /^\s*(?:it|test|specify)\b/
-  CHECKS = /\bexpect\b|\bis_expected\b/
+  TEST = %r{\Afrontend/app/__tests__/.+\.test\.tsx?\z|\Aapi/test/.+\.test\.ts\z}
+  OFF = /eslint-disable|@ts-(?:ignore|expect-error|nocheck)/
+  SKIPPED = /\b(?:it|test|describe|context|ctx)(?:\.\w+)*\.(?:skip|skipIf|runIf|only|todo|fails|failing)\b|\b[xf](?:it|test|describe)\b|\b(?:skip|only|todo|fails):/
+  CASES = /^\s*(?:it|test)\b/
+  CHECKS = /\bexpect\b/
 
   QUESTIONS = %w[permission others_data secrets].freeze
 
@@ -114,7 +114,7 @@ module IssueChange
              "## 変更したこと\n\n#{line(shown["summary"] || plan["summary"])}\n\n種類: #{plan["kind"]}",
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
     parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
-    parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（lint、テスト、frontendは型チェックとビルドも）が通った。E2Eは、このPRのCIで動く。"
+    parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（型チェック、テスト、ビルド。frontendはlintも）が通った。E2Eは、このPRのCIで動く。"
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
     parts << other_problems(shown)
     "#{parts.join("\n\n")}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
@@ -140,7 +140,7 @@ if $PROGRAM_NAME == __FILE__
   when "inspect" then puts IssueChange.problems(json.(args.fetch(0)), IssueChange.staged).map { |p| "- #{p}" }
   when "areas"
     paths = IssueChange.staged.map { |c| c["path"] }
-    puts "frontend=#{paths.any? { |p| p.start_with?("frontend/") }}", "backend=#{paths.any? { |p| p.start_with?("backend/") }}"
+    puts "frontend=#{paths.any? { |p| p.start_with?("frontend/") }}", "api=#{paths.any? { |p| p.start_with?("api/") }}"
   when "tests"
     dir = "#{args.fetch(0)}/"
     puts IssueChange.staged.select { |c| c["after"] && c["path"].match?(IssueChange::TEST) && c["path"].start_with?(dir) }.map { |c| c["path"].delete_prefix(dir) }

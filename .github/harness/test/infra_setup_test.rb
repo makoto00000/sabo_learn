@@ -53,7 +53,7 @@ class InfraSetupTest < Minitest::Test
     Dir.mktmpdir do |dir|
       FAKES.each { |name, body| File.write("#{dir}/#{name}", "#!/usr/bin/env bash\n#{body}\n", perm: 0o755) }
       log = "#{dir}/log"
-      output, status = Open3.capture2e({ "PATH" => "#{dir}:#{ENV["PATH"]}", "LOG" => log, "WAIT" => "0", "SENDER_FILE" => "#{dir}/sender.env", "TMPDIR" => dir }.merge(env),
+      output, status = Open3.capture2e({ "PATH" => "#{dir}:#{ENV["PATH"]}", "LOG" => log, "WAIT" => "0", "TMPDIR" => dir }.merge(env),
                                        "bash", "#{ROOT}/infra/setup.sh", command, stdin_data: input)
       # The login is in a folder that mktemp made here.
       assert_empty Dir["#{dir}/tmp.*"], "the login is still there"

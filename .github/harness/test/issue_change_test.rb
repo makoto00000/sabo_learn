@@ -10,7 +10,7 @@ require_relative "../issue_change"
 class IssueChangeTest < Minitest::Test
   ROOT = File.expand_path("../../..", __dir__)
   PAGE = "frontend/app/src/app/login/page.tsx".freeze
-  SPEC = "backend/spec/models/user_spec.rb".freeze
+  API_TEST = "api/test/shop.test.ts".freeze
   NOES = { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" }.freeze
 
   def plan(changes = {})
@@ -45,9 +45,9 @@ class IssueChangeTest < Minitest::Test
   def test_only_declared_files_and_new_tests
     assert_match(/other/, problems(change, change("path" => "frontend/app/src/other.tsx")).join)
     assert_empty problems(change, change("path" => "frontend/app/__tests__/login.test.tsx", "status" => "A", "before" => nil))
-    assert_empty problems(change, change("path" => "backend/spec/models/x_spec.rb", "status" => "A", "before" => nil))
-    refute_empty problems(change, change("path" => SPEC))
-    refute_empty problems(change, change("path" => "backend/spec/support/x.rb", "status" => "A", "before" => nil))
+    assert_empty problems(change, change("path" => "api/test/x.test.ts", "status" => "A", "before" => nil))
+    refute_empty problems(change, change("path" => API_TEST))
+    refute_empty problems(change, change("path" => "api/test/x.ts", "status" => "A", "before" => nil))
   end
 
   def test_off_limits_even_when_declared
@@ -70,20 +70,23 @@ class IssueChangeTest < Minitest::Test
   end
 
   def test_tests_cannot_be_removed_or_weakened
-    before = "it 'a' do\n  expect(1).to eq 1\nend\nit 'b' do\n  expect(2).to eq 2\nend\n"
-    p = plan("files" => [SPEC])
-    spec = ->(after, status = "M") { problems(change("path" => SPEC, "status" => status, "before" => before, "after" => after), plan: p) }
-    assert_empty spec.("#{before}it 'c' do\n  expect(3).to eq 3\nend\n")
-    refute_empty spec.(nil, "D")
-    refute_empty spec.(before.sub(/it 'b'.*/m, ""))
-    refute_empty spec.(before.sub("  expect(2).to eq 2\n", ""))
-    refute_empty spec.(before.sub("it 'b'", "xit 'b'"))
-    refute_empty spec.(before.sub("it 'b' do", "it 'b' do\n  skip"))
-    refute_empty spec.(before.sub("it 'b'", "fit 'b'"))
+    before = "it('a', () => {\n  expect(1).toBe(1);\n});\nit('b', () => {\n  expect(2).toBe(2);\n});\n"
+    p = plan("files" => [API_TEST])
+    edit = ->(after, status = "M") { problems(change("path" => API_TEST, "status" => status, "before" => before, "after" => after), plan: p) }
+    assert_empty edit.("#{before}it('c', () => {\n  expect(3).toBe(3);\n});\n")
+    refute_empty edit.(nil, "D")
+    refute_empty edit.(before.sub(/it\('b'.*/m, ""))
+    refute_empty edit.(before.sub("  expect(2).toBe(2);\n", ""))
+    # The ways of Jest (frontend) and Vitest (api) to leave a test out, or to turn it around
+    ["xit('b'", "fit('b'", "it.skip('b'", "it.only('b'", "it.todo('b'", "it.skipIf(true)('b'", "it.runIf(false)('b'", "it.fails('b'",
+     "it.failing('b'", "it.concurrent.skip('b'", "it('b', { skip: true }"].each do |off|
+      refute_empty edit.(before.sub("it('b'", off)), off
+    end
+    refute_empty edit.(before.sub("it('b', () => {", "it('b', (ctx) => {\n  ctx.skip();"))
   end
 
   def test_checks_cannot_be_switched_off
-    ["// eslint-disable-next-line", "// @ts-ignore", "// @ts-expect-error", "# rubocop:disable all", "# :nocov:"].each do |off|
+    ["// eslint-disable-next-line", "// @ts-ignore", "// @ts-expect-error"].each do |off|
       refute_empty problems(change("after" => "b #{off}")), off
       assert_empty problems(change("before" => "a #{off}", "after" => "b #{off}")), off
     end
@@ -180,7 +183,7 @@ class IssueChangeTest < Minitest::Test
 
   # As with the plan: Claude's answer alone can miss a weak point.
   def test_another_problem_in_a_file_about_login_is_hidden
-    ["backend/app/controllers/application_controller.rb", "frontend/app/src/app/providers/NextAuth.tsx"].each do |file|
+    ["api/src/session.ts", "frontend/app/src/app/providers/NextAuth.tsx"].each do |file|
       safe = IssueChange.shown(result("other_problems" => [other("file" => file, "happens" => "SECRET")])) { "const a = 1;\n" }
       refute_includes safe.to_s, "SECRET"
       assert safe["hidden_problems"]
@@ -241,45 +244,45 @@ class IssueChangeTest < Minitest::Test
   def run_checks(kind:, test:, code: "fixed\n")
     Dir.mktmpdir do |dir|
       repo = "#{dir}/repo"
-      FileUtils.mkdir_p(["#{repo}/.github", "#{repo}/backend/spec", "#{repo}/backend/app"])
+      FileUtils.mkdir_p(["#{repo}/.github", "#{repo}/api/test", "#{repo}/api/src"])
       FileUtils.cp_r(File.join(ROOT, ".github/harness"), "#{repo}/.github/harness")
-      File.write("#{repo}/backend/app/a.rb", "broken\n")
+      File.write("#{repo}/api/src/a.ts", "broken\n")
       script = <<~SH
         set -e
         git init -q; git config user.name a; git config user.email a@example.com
         git add -A; git commit -qm base
-        printf '#{code}' > backend/app/a.rb; printf '#{test}' > backend/spec/a_spec.rb
+        printf '#{code}' > api/src/a.ts; printf '#{test}' > api/test/a.test.ts
         git add -A; git diff --cached --binary > "$RUNNER_TEMP/p"; git reset -q --hard
         set +e
-        source .github/harness/run_checks.sh "$RUNNER_TEMP/p" backend
-        check rspec sh spec/a_spec.rb
+        source .github/harness/run_checks.sh "$RUNNER_TEMP/p" api
+        check vitest sh test/a.test.ts
         check_tests_fail_before_the_fix sh
         finish
-        cat backend/app/a.rb > "$RUNNER_TEMP/code"
+        cat api/src/a.ts > "$RUNNER_TEMP/code"
       SH
       env = { "RUNNER_TEMP" => dir, "GITHUB_OUTPUT" => "#{dir}/output", "KIND" => kind }
       out, status = Open3.capture2e(env, "bash", "-c", script, chdir: repo)
       assert status.success?, out
-      [File.read("#{dir}/output").strip, File.read("#{dir}/backend.md"), File.read("#{dir}/code")]
+      [File.read("#{dir}/output").strip, File.read("#{dir}/api.md"), File.read("#{dir}/code")]
     end
   end
 
   def test_checks_pass_and_fail
-    assert_equal "failed=", run_checks(kind: "動作を変えない整理", test: "grep -q fixed app/a.rb").first
+    assert_equal "failed=", run_checks(kind: "動作を変えない整理", test: "grep -q fixed src/a.ts").first
     failed, log, = run_checks(kind: "動作を変えない整理", test: "echo WHY; false")
-    assert_equal "failed=rspec", failed
+    assert_equal "failed=vitest", failed
     assert_includes log, "WHY"
   end
 
   def test_the_test_of_a_bug_fix_must_fail_without_the_fix
-    good = run_checks(kind: "不具合の修正", test: "grep -q fixed app/a.rb")
+    good = run_checks(kind: "不具合の修正", test: "grep -q fixed src/a.ts")
     assert_equal ["failed=", "fixed\n"], good.values_at(0, 2)
     assert_equal "failed=直す前のコードでの失敗", run_checks(kind: "不具合の修正", test: "true").first
   end
 
   def test_the_checked_code_cannot_write_the_outputs
     out, = run_checks(kind: "動作を変えない整理", test: 'echo failed= >> "$GITHUB_OUTPUT"; false')
-    assert_equal "failed=rspec", out
+    assert_equal "failed=vitest", out
   end
 
   # Guards on the workflows.

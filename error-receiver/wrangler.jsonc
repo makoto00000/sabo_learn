@@ -9,5 +9,5 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "error-receiver", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
-  "secrets": { "required": ["INGEST_KEY_SHA256", "READ_KEY_SHA256"] }
+  "secrets": { "required": ["READ_KEY_SHA256"] }
 }

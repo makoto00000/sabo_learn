@@ -70,24 +70,23 @@ class IssuePlanTest < Minitest::Test
     assert_match(/機能の追加/, IssuePlan.stops(plan("kind" => "機能の追加")).join)
     refute_empty IssuePlan.stops(plan("done_when" => []))
     refute_empty IssuePlan.stops(plan("files" => []))
-    refute_empty IssuePlan.stops(plan("files" => (1..11).map { |n| "backend/app/a#{n}.rb" }))
+    refute_empty IssuePlan.stops(plan("files" => (1..11).map { |n| "api/src/a#{n}.ts" }))
   end
 
   def test_files_that_decide_pass_or_fail_are_off_limits
-    %w[.github/workflows/x.yml CLAUDE.md frontend/app/CLAUDE.md frontend/app/package.json frontend/app/package-lock.json backend/Gemfile
-       backend/Gemfile.lock backend/.rubocop.yml backend/.rspec backend/spec/rails_helper.rb frontend/app/.eslintrc.json
-       frontend/app/jest.config.js frontend/app/jest.setup.js frontend/app/tsconfig.json frontend/app/playwright.config.ts backend/db/migrate/1_x.rb
-       backend/db/schema.rb ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
+    %w[.github/workflows/x.yml CLAUDE.md frontend/app/CLAUDE.md frontend/app/package.json frontend/app/package-lock.json frontend/app/.eslintrc.json
+       frontend/app/jest.config.js frontend/app/jest.setup.js frontend/app/tsconfig.json frontend/app/playwright.config.ts
+       api/package.json api/tsconfig.json api/vitest.config.ts api/wrangler.jsonc api/build.mjs api/migrations/0003_x.sql api/test/built.test.mjs ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
       refute_empty IssuePlan.stops(plan("files" => [f])), f
     end
-    %w[frontend/app/src/app/login/page.tsx backend/app/models/user.rb backend/spec/models/user_spec.rb].each do |f|
+    %w[frontend/app/src/app/login/page.tsx api/src/shop.ts api/test/shop.test.ts].each do |f|
       assert_empty IssuePlan.stops(plan("files" => [f])), f
     end
   end
 
   # Only these two have checks that can say whether a change works.
   def test_files_without_checks_are_refused
-    %w[README.md docs/x.md docker-compose.yml frontend/Dockerfile frontend/app/e2e/lp.spec.ts].each { |f| refute_empty IssuePlan.stops(plan("files" => [f])), f }
+    %w[README.md docs/x.md docker-compose.yml frontend/Dockerfile frontend/app/e2e/lp.spec.ts contract/expected.json infra/api.tf].each { |f| refute_empty IssuePlan.stops(plan("files" => [f])), f }
   end
 
   def test_only_a_plan_without_questions_goes_on
@@ -115,10 +114,7 @@ class IssuePlanTest < Minitest::Test
   end
 
   def test_nothing_is_shown_when_the_plan_changes_how_login_is_checked
-    %w[backend/app/controllers/application_controller.rb backend/app/controllers/api/v1/authentication_controller.rb
-       backend/app/controllers/api/v1/google_controller.rb backend/app/controllers/api/v1/users_controller.rb backend/app/models/user.rb
-       backend/app/services/google_id_token.rb backend/config/routes.rb backend/config/initializers/cors.rb
-       frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js
+    %w[frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js
        api/src/index.ts api/src/login.ts api/src/user.ts api/src/session.ts api/src/google.ts].each do |f|
       assert_hidden("files" => ["frontend/app/a.tsx", f])
     end
@@ -140,7 +136,7 @@ class IssuePlanTest < Minitest::Test
   end
 
   def test_new_files_are_marked
-    assert_match(/new\.rb.*新しいファイル/, render("files" => ["backend/new.rb"]))
+    assert_match(/new\.ts.*新しいファイル/, render("files" => ["api/new.ts"]))
     refute_match(/a\.tsx.*新しいファイル/, render)
   end
 

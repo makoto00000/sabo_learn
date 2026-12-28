@@ -1,28 +1,14 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { type ErrorEvent, isErrorEvent } from "./event";
 
-const MAX_BYTES = 4096;
 const MAX_ROWS = 500;
 
+// What was saved, for .github/workflows/error_issues.yml. Nothing can be sent here.
 export default {
   async fetch(request, env): Promise<Response> {
     if (new URL(request.url).pathname !== "/errors") return reply(404, "Not found");
-    // The two keys are separate: the one on the server that sends errors cannot read them.
-    if (request.method === "GET") {
-      return (await allowed(request, env.READ_KEY_SHA256)) ? Response.json(await list(env.DB)) : reply(401, "Unauthorized");
-    }
-    if (request.method !== "POST") return reply(405, "Method not allowed");
-    if (!(await allowed(request, env.INGEST_KEY_SHA256))) return reply(401, "Unauthorized");
-
-    const body = await request.arrayBuffer();
-    if (body.byteLength > MAX_BYTES) return reply(413, "Too large");
-
-    const event = parse(new TextDecoder().decode(body));
-    // The answer does not repeat what was sent: the sender may log it.
-    if (!isErrorEvent(event)) return reply(400, "Not in the expected form");
-
-    await save(env.DB, event);
-    return reply(202, "Accepted");
+    if (request.method !== "GET") return reply(405, "Method not allowed");
+    return (await allowed(request, env.READ_KEY_SHA256)) ? Response.json(await list(env.DB)) : reply(401, "Unauthorized");
   },
 } satisfies ExportedHandler<Env>;
 
@@ -38,21 +24,13 @@ export class Reports extends WorkerEntrypoint<Env> {
 
 const reply = (status: number, text: string) => new Response(text, { status });
 
-// The Worker knows only the SHA-256 of each key, so that Terraform, which gives it these, never has a key either.
-// A plain hash is enough because the keys are random and long (infra/setup.sh).
+// The Worker knows only the SHA-256 of the key, so that Terraform, which gives it this, never has the key either.
+// A plain hash is enough because the key is random and long (infra/setup.sh).
 async function allowed(request: Request, wanted: string | undefined): Promise<boolean> {
   const key = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!key || !/^[0-9a-f]{64}$/.test(wanted ?? "")) return false;
   const sent = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return crypto.subtle.timingSafeEqual(sent, Uint8Array.from(wanted!.match(/../g)!, (hex) => parseInt(hex, 16)));
-}
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 async function save(db: D1Database, event: ErrorEvent): Promise<void> {

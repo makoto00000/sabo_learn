@@ -30,20 +30,12 @@ variable "account_id" {
   sensitive = true
 }
 
-# The state file keeps what is given here, so these are the SHA-256 of the keys and not the keys.
-variable "ingest_key_sha256" {
-  type = string
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.ingest_key_sha256))
-    error_message = "It must be a SHA-256 in hex."
-  }
-}
-
+# The state file keeps what is given here, so this is the SHA-256 of the key and not the key.
 variable "read_key_sha256" {
   type = string
   validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.read_key_sha256)) && var.read_key_sha256 != var.ingest_key_sha256
-    error_message = "It must be a SHA-256 in hex, and not that of the key for sending."
+    condition     = can(regex("^[0-9a-f]{64}$", var.read_key_sha256))
+    error_message = "It must be a SHA-256 in hex."
   }
 }
 
@@ -95,7 +87,6 @@ resource "cloudflare_worker_version" "error_receiver" {
 
   bindings = [
     { type = "d1", name = "DB", id = cloudflare_d1_database.error_receiver.id },
-    { type = "plain_text", name = "INGEST_KEY_SHA256", text = var.ingest_key_sha256 },
     { type = "plain_text", name = "READ_KEY_SHA256", text = var.read_key_sha256 },
   ]
 

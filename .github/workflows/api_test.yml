@@ -5,7 +5,7 @@ on:
     branches: [ develop ]
     paths:
       - "api/**"
-      # What Rails did (backend/spec/requests/contract_spec.rb)
+      # What api/test/contract.test.ts compares with
       - "contract/**"
       # It takes the errors of the API.
       - "error-receiver/src/**"

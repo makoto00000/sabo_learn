@@ -6,9 +6,9 @@ require_relative "../automerge"
 
 class AutomergeTest < Minitest::Test
   NOW = Time.parse("2026-12-21T00:00:00Z")
-  GOOD = { updates: [{ name: "bcrypt", from: "3.1.20", to: "3.1.22" }], truncated: false, files: ["backend/Gemfile", "backend/Gemfile.lock"],
-           ci: [{ "name" => "Backend Test", "conclusion" => "success" }], node: [],
-           published: { "bcrypt" => "2026-12-01T00:00:00Z" }, decisions: 0, screens: 0, now: NOW }.freeze
+  GOOD = { updates: [{ name: "hono", from: "5.0.1", to: "5.0.3" }], truncated: false, files: ["api/package.json", "api/package-lock.json"],
+           ci: [{ "name" => "API Test", "conclusion" => "success" }], node: [],
+           published: { "hono" => "2026-12-01T00:00:00Z" }, decisions: 0, screens: 0, now: NOW }.freeze
 
   def reasons(**change) = Automerge.reasons(**GOOD, **change)
 
@@ -17,13 +17,13 @@ class AutomergeTest < Minitest::Test
   end
 
   def test_a_major_update_stops_it
-    out = reasons(updates: [{ name: "jwt", from: "2.8.1", to: "3.4.0" }], published: { "jwt" => "2026-12-01T00:00:00Z" })
-    assert_equal ["majorの更新を含む（jwt 2.8.1 → 3.4.0）"], out
+    out = reasons(updates: [{ name: "jose", from: "6.3.1", to: "7.0.0" }], published: { "jose" => "2026-12-01T00:00:00Z" })
+    assert_equal ["majorの更新を含む（jose 6.3.1 → 7.0.0）"], out
   end
 
   def test_ci_must_have_run_and_passed
-    assert_equal ["CIが通っていない（Backend Test: 失敗）"], reasons(ci: [{ "name" => "Backend Test", "conclusion" => "failure" }])
-    assert_equal ["CIが通っていない（Backend Test: まだ終わっていない）"], reasons(ci: [{ "name" => "Backend Test", "conclusion" => "unfinished" }])
+    assert_equal ["CIが通っていない（API Test: 失敗）"], reasons(ci: [{ "name" => "API Test", "conclusion" => "failure" }])
+    assert_equal ["CIが通っていない（API Test: まだ終わっていない）"], reasons(ci: [{ "name" => "API Test", "conclusion" => "unfinished" }])
     assert_equal ["このPRで走るCIがない"], reasons(ci: [])
     assert_equal ["CIの結果が分からない"], reasons(ci: nil)
   end
@@ -43,10 +43,10 @@ class AutomergeTest < Minitest::Test
   end
 
   def test_every_version_must_be_seven_days_old
-    assert_empty reasons(published: { "bcrypt" => "2026-12-14T00:00:00Z" })
-    assert_equal ["公開から7日たっていない（bcrypt）"], reasons(published: { "bcrypt" => "2026-12-14T00:00:01Z" })
-    assert_equal ["公開日が分からない（bcrypt）"], reasons(published: {})
-    assert_equal ["公開日が分からない（bcrypt）"], reasons(published: { "bcrypt" => nil })
+    assert_empty reasons(published: { "hono" => "2026-12-14T00:00:00Z" })
+    assert_equal ["公開から7日たっていない（hono）"], reasons(published: { "hono" => "2026-12-14T00:00:01Z" })
+    assert_equal ["公開日が分からない（hono）"], reasons(published: {})
+    assert_equal ["公開日が分からない（hono）"], reasons(published: { "hono" => nil })
   end
 
   def test_anything_left_to_a_person_stops_it
@@ -61,13 +61,13 @@ class AutomergeTest < Minitest::Test
   def test_only_dependency_files_may_change
     assert_empty reasons(files: ["frontend/app/package.json", "frontend/app/package-lock.json"])
     assert_equal ["依存の宣言とlockfile以外のファイルを変える（.github/workflows/a.yml）"],
-                 reasons(files: ["backend/Gemfile.lock", ".github/workflows/a.yml"])
-    assert_equal ["依存の宣言とlockfile以外のファイルを変える（backend/app/Gemfile.rb）"], reasons(files: ["backend/app/Gemfile.rb"])
+                 reasons(files: ["api/package-lock.json", ".github/workflows/a.yml"])
+    assert_equal ["依存の宣言とlockfile以外のファイルを変える（api/src/package.json.ts）"], reasons(files: ["api/src/package.json.ts"])
     assert_equal ["変えるファイルが分からない"], reasons(files: [])
   end
 
   def test_judge_reads_the_pr
-    pr = { "body" => "Bumps the g group with 2 updates:\n\nUpdates `bcrypt` from 3.1.20 to 3.1.22\n", "files" => [{ "path" => "backend/Gemfile.lock" }] }
+    pr = { "body" => "Bumps the g group with 2 updates:\n\nUpdates `hono` from 5.0.1 to 5.0.3\n", "files" => [{ "path" => "api/package-lock.json" }] }
     out = Automerge.judge(pr, **GOOD.slice(:ci, :node, :published, :decisions, :screens, :now))
     assert_equal ["PRの本文が途中で切れていて、更新の一部が分からない"], out
   end
@@ -86,18 +86,15 @@ class AutomergeTest < Minitest::Test
 
   def test_ecosystem_comes_from_the_changed_files
     assert_equal :npm, Automerge.ecosystem(["frontend/app/package.json", "frontend/app/package-lock.json"])
-    assert_equal :rubygems, Automerge.ecosystem(["backend/Gemfile.lock"])
     assert_equal :github, Automerge.ecosystem([".github/workflows/a.yml"])
   end
 
   def test_published_at_reads_each_registrys_format
     npm = '{"time":{"1.0.0":"2026-01-01T00:00:00Z"}}'
-    gems = '[{"number":"2.0.0","created_at":"2026-02-02T00:00:00Z"}]'
     update = ->(to) { { name: "@x/y", to: to, repo: "o/r" } }
     seen = []
     get = ->(body) { ->(url) { seen << url; body } }
     assert_equal "2026-01-01T00:00:00Z", Automerge.published_at(:npm, update.call("1.0.0"), get: get.call(npm))
-    assert_equal "2026-02-02T00:00:00Z", Automerge.published_at(:rubygems, update.call("2.0.0"), get: get.call(gems))
     assert_nil Automerge.published_at(:npm, update.call("9.9.9"), get: get.call(npm))
     assert_nil Automerge.published_at(:npm, update.call("1.0.0"), get: get.call(nil))
     assert_nil Automerge.published_at(:npm, update.call("1.0.0"), get: get.call("<html>"))

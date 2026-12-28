@@ -18,7 +18,7 @@
    - 資料が見つからなかったものは、`INDEX.md` にそう書いてある。
 3. `.pr-context/ci.md` を読み、CIで何を実行し、どう終わったかをつかむ。落ちたCIがあれば、`.pr-context/ci-logs/` のログを読み、どの更新が原因かを調べる。
 4. `.pr-context/node.md` を読む。更新するパッケージと間接の依存が、リポジトリのNodeの版に対応しているかを、スクリプトが判定してある。版が範囲に入るかは自分で判定せず、この結果を使う。
-5. 更新されるパッケージの名前で、リポジトリ全体を探す。`backend/`、`api/`、`frontend/app/src/`、`socket-server/` に加えて、`Dockerfile*`、`.github/workflows/`、`docker-compose.yml` も探す。
+5. 更新されるパッケージの名前で、リポジトリ全体を探す。`api/`、`frontend/app/src/`、`socket-server/`、`error-receiver/` に加えて、`Dockerfile*`、`.github/workflows/`、`docker-compose.yml` も探す。
 6. 結果を、指定されたJSONの形で返す。
    - `summary`: どのパッケージを、どの版からどの版に上げるか。影響を1〜3文で。
    - `risk`: `low`（patchや、使っていない機能だけの変更）、`medium`（使っている機能に変更がある）、`high`（使っている機能に破壊的変更がある）。majorの更新があるときは、スクリプトが `high` にする。
@@ -26,7 +26,7 @@
    - `breaking_changes`: リリースノートにある破壊的変更のうち、このリポジトリに関係しうるもの。
    - `usages`: 手順5で見つけた箇所。`path` はリポジトリの中の相対パス、`note` はそこで何に使っているか。調べて「使っていない」と分かったことも、ここか `summary` に書く。
    - `dependencies`: このPRが更新するパッケージごとに、`name`、`used`（このリポジトリで使っているか）、`evidence`（根拠を短く）を書く。`false` のものは、スクリプトが「削除するか」を人の欄に載せる。
-     - 次のどれかに当たれば `true`: コードから読み込んでいる。設定ファイル、テスト、Dockerfile、workflow、npm scriptsから呼んでいる。型定義やCLI、開発用の道具として使っている。`Gemfile` に書いてあり、Bundlerが自動で読み込む（`require: false` でない）。別のパッケージが必要としている。
+     - 次のどれかに当たれば `true`: コードから読み込んでいる。設定ファイル、テスト、Dockerfile、workflow、npm scriptsから呼んでいる。型定義やCLI、開発用の道具として使っている。別のパッケージが必要としている。
      - `false` は、依存の宣言とlockfileのほかにどこにも出てこず、上のどれにも当たらないときだけ。迷うときは `true`。
    - `decisions`: 人が方針を選ぶこと。使っていないパッケージを削除するかは、スクリプトが載せるので書かない。`question`（何を決めるか）と `options`（選べる方針を2つ以上）で書く。3つまで。
    - `screen_checks`: 人がアプリの画面を操作して確かめること。`where`（どの画面か）、`action`（何をするか）、`expected`（影響がなければどう見えるか）で書く。5つまで、大事な順に。更新したパッケージが画面の動きに関わらないなら、空にする。コメントアウトされているなど、今は使えない画面は書かない。

@@ -28,7 +28,7 @@ const server = createTestHarness({
     {
       configPath: new URL("../error-receiver/wrangler.jsonc", folder),
       prebuiltWorkerDir: new URL("../error-receiver/dist", folder),
-      secrets: { INGEST_KEY_SHA256: "", READ_KEY_SHA256: "" },
+      secrets: { READ_KEY_SHA256: "" },
     },
   ],
 });

@@ -11,7 +11,7 @@ require_relative "pr_context"
 
 module Automerge
   MIN_AGE_DAYS = 7
-  DEPENDENCY_FILES = %w[package.json package-lock.json Gemfile Gemfile.lock].freeze
+  DEPENDENCY_FILES = %w[package.json package-lock.json].freeze
 
   module_function
 
@@ -75,9 +75,7 @@ module Automerge
 
   def ecosystem(files)
     names = files.map { |f| File.basename(f) }
-    return :npm if names.include?("package-lock.json")
-
-    names.include?("Gemfile.lock") ? :rubygems : :github
+    names.include?("package-lock.json") ? :npm : :github
   end
 
   def published_at(ecosystem, update, get: method(:http_get))
@@ -85,8 +83,6 @@ module Automerge
     case ecosystem
     when :npm
       JSON.parse(get.call("https://registry.npmjs.org/#{name}") || "{}").dig("time", update[:to])
-    when :rubygems
-      JSON.parse(get.call("https://rubygems.org/api/v1/versions/#{name}.json") || "[]").find { |v| v["number"] == update[:to] }&.fetch("created_at")
     else
       # A tag such as v7 moves between releases, so only a full version has a date.
       return nil unless update[:to].match?(/\Av?\d+\.\d+\.\d+\z/) && update[:repo]

@@ -39,20 +39,19 @@ make setup
 
 ## 使用技術
 
-- Backend: Rails ( API mode / Rspec / rubocop ) + Nginx
+- API: TypeScript（Hono）、Cloudflare Workers、D1
 - Frontend: Next.js ( eslint / prettier )
 - Socket Server: Node.js, socket.io
-- Infra: AWS ( Amplify / ECS Fargate / ECR / RDS / ALB / Route53 ), Docker & docker-compose
+- Infra: Cloudflare ( Terraform ), Docker & docker-compose
 
-### Backend (Rails + Nginx)
+### API (Cloudflare Workers)
 
-主要gem
+主要ライブラリ
 
-- `jwt`: jwt認証を実装するため。発行したtokenをfront側へ送りcookieにセットする。このtokenをbackend側で検証することで、ログイン状態を判定する。
-- `rubocop`: Rubyの静的コード解析。
-- `rspec-rails`: テスト用フレームワーク。
-- `factory_bot_rails`: テスト用のダミーデータを作成。
-- `pry-rails`: デバッグツール。
+- `hono`: APIのルーティング。
+- `jose`: GoogleのIDトークンの検証。
+
+詳しくは [api/README.md](api/README.md)。
 
 ### Frontend (Next.js)
 
@@ -73,11 +72,19 @@ make setup
 
 ### インフラ
 
-`Docker/docker-compose`
+- 開発環境（画面、API、Socket Server）は、すべてDockerコンテナで動かす
+- APIと、エラーを受け取る [error-receiver](error-receiver/README.md) は、TerraformでCloudflareに作る。手順は [infra/README.md](infra/README.md)
+- 画面とSocket Serverは、まだ公開していない
 
-開発環境（front, backend, SocketServer, MySql）を全てDockerコンテナで構築。backendは、AWS ECS(Fargate)へのコンテナデプロイのため、サーバー構築が不要で、拡張にも対応できる。
+## ER 図
 
-`AWS`
+![ER図](https://github.com/makoto00000/sabo_learn/assets/65654634/630dfd45-275d-4bb7-b97a-274508efaefe)
+
+## 以前の構成（AWS）
+
+2024年に公開したときの構成。APIはRailsで動いていた。今は止めて、片付けてある。
+
+![インフラ構成図](https://github.com/makoto00000/sabo_learn/assets/65654634/de75ef3c-dbcb-40e3-8c32-14eed87d46a6)
 
 利用サービス
 
@@ -89,14 +96,6 @@ make setup
 - `ACM`: サイトの https 化に使用。
 - `Amplify`: FrontのNext.jsをデプロイするために使用。簡易的にデプロイが可能で、githubと連携した自動デプロイも導入。
 - `CloudWatch`: エラーを監視し、`SNS`,`ChatBot`経由でSlackへ通知。
-
-## ER 図
-
-![ER図](https://github.com/makoto00000/sabo_learn/assets/65654634/630dfd45-275d-4bb7-b97a-274508efaefe)
-
-## インフラ構成図
-
-![インフラ構成図](https://github.com/makoto00000/sabo_learn/assets/65654634/de75ef3c-dbcb-40e3-8c32-14eed87d46a6)
 
 ## 機能一覧
 
@@ -131,20 +130,18 @@ make setup
 #### セキュリティ
 
 - フロント側のログイン機能はNext Authで実装
-- ログインのjwt tokenを、cookieとしてHttp Only属性と、Secure属性を付与して保存
+- ログインのトークンを、cookieとしてHttp Only属性と、Secure属性を付与して保存
 - APIへのリクエストを行うfetch関数は、すべてサーバー側で行うため、リクエスト情報は公開されない
-- Socket Server、RailsにはCORS設定を行い、アクセスできるオリジンを制限
-- AWSでは、ECS、RDS、ALBそれぞれセキュリティグループを設定し、必要なアクセスのみを許可
+- Socket ServerにはCORS設定を行い、アクセスできるオリジンを制限
 - ビデオカメラにはモザイク処理をかけてプライバシーに配慮。WebRTCに乗せるビデオは、モザイク化したビデオを一度canvas化し、再度ビデオに変換することで、モザイク除去できない仕組み
 
 ### ユーザー非利用機能
 
 - 開発環境はDockerによりコンテナ化
 - Socket Serverを使用してリアルタイムにsdp / candidateを交換
-- github actionsで自動テスト実行（Rspec、rubocop, ESLint）
-- frontendは、Amplifyによる自動デプロイ
-- backend, socket serverは、github actionsで自動デプロイ（それぞれのディレクトリで差分を検知したとき）
-- CloudWatchでエラーを監視し、Slackへ通知
+- github actionsで自動テスト実行（API、画面、E2E、ESLint）
+- APIは、マージしたあとに人が承認すると、github actionsがCloudflareにデプロイ
+- APIで起きたエラーは、自動でissueに登録
 
 ## アップデート予定（追加したい機能）
 
