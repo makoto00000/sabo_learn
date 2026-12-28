@@ -34,7 +34,8 @@ resource "cloudflare_worker" "api" {
   name       = "sabo-learn-api"
   subdomain  = { enabled = true, previews_enabled = false }
 
-  depends_on = [cloudflare_d1_database.api]
+  # When everything is destroyed, the API goes before what it uses.
+  depends_on = [cloudflare_d1_database.api, cloudflare_worker.error_receiver]
 }
 
 resource "cloudflare_worker_version" "api" {
@@ -52,9 +53,12 @@ resource "cloudflare_worker_version" "api" {
   bindings = [
     { type = "d1", name = "DB", id = cloudflare_d1_database.api.id },
     { type = "plain_text", name = "GOOGLE_CLIENT_ID", text = var.google_client_id },
+    # The API gives its errors to error-receiver directly, so there is no key for it (Reports in error-receiver/src/index.ts).
+    { type = "service", name = "ERRORS", service = cloudflare_worker.error_receiver.name, entrypoint = "Reports" },
   ]
 
-  depends_on = [terraform_data.api_tables]
+  # Cloudflare refuses a binding to something that is not live yet.
+  depends_on = [terraform_data.api_tables, cloudflare_workers_deployment.error_receiver]
 
   lifecycle {
     create_before_destroy = true

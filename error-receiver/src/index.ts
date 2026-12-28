@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { type ErrorEvent, isErrorEvent } from "./event";
 
 const MAX_BYTES = 4096;
@@ -24,6 +25,16 @@ export default {
     return reply(202, "Accepted");
   },
 } satisfies ExportedHandler<Env>;
+
+// For the other Workers of this account, which call it through a binding (infra/api.tf). It has no address,
+// so nobody else can call it and it needs no key.
+export class Reports extends WorkerEntrypoint<Env> {
+  async report(event: unknown): Promise<boolean> {
+    if (!isErrorEvent(event)) return false;
+    await save(this.env.DB, event);
+    return true;
+  }
+}
 
 const reply = (status: number, text: string) => new Response(text, { status });
 

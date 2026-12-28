@@ -118,7 +118,8 @@ class IssuePlanTest < Minitest::Test
     %w[backend/app/controllers/application_controller.rb backend/app/controllers/api/v1/authentication_controller.rb
        backend/app/controllers/api/v1/google_controller.rb backend/app/controllers/api/v1/users_controller.rb backend/app/models/user.rb
        backend/app/services/google_id_token.rb backend/config/routes.rb backend/config/initializers/cors.rb
-       frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js].each do |f|
+       frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js
+       api/src/index.ts api/src/login.ts api/src/user.ts api/src/session.ts api/src/google.ts].each do |f|
       assert_hidden("files" => ["frontend/app/a.tsx", f])
     end
     refute_includes render("files" => ["frontend/app/src/app/login/page.tsx"]), "手元"

@@ -83,5 +83,5 @@ Terraformが動く前に要るものは、Terraformでは作れない。`setup.s
 | GoogleのクライアントID（公開してよい値）。ないと、APIはログインをすべて拒む | Repository variables の `GOOGLE_CLIENT_ID` |
 
 - stateには値がそのまま残るので、トークンと鍵はTerraformに渡さない。Workerに渡すのは鍵のハッシュで、Workerは届いた鍵のハッシュと比べる
-- エラーを送る鍵は、手元の `infra/sender.env` だけに置く（コミットされない）
+- `backend` がエラーを送る鍵は、手元の `infra/sender.env` だけに置く（コミットされない）。`api` は鍵を使わない
 - トークンの期限は1年。切れる前にもう一度 `up` を動かす

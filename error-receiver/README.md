@@ -2,13 +2,20 @@
 
 アプリで起きたエラーを受け取り、同じエラーを1行にまとめて保存する、CloudflareのWorker。
 
-送られてくるのは、エラーの種類、場所、APIの経路など、形の決まった欄だけ。例外の文章、URLの値、利用者のデータが混ざらないように、送る側（`backend/app/services/error_event.rb`）と受け取る側（`src/event.ts`）の両方で確かめる。
+送られてくるのは、エラーの種類、場所、APIの経路など、形の決まった欄だけ。例外の文章、URLの値、利用者のデータが混ざらないように、送る側と受け取る側（`src/event.ts`）の両方で確かめる。
+
+| 送る側 | 送り方 |
+|---|---|
+| `api`（`api/src/report.ts`） | Cloudflareの中で、Workerから直接渡す（service binding）。インターネットを通らないので、鍵は要らない |
+| `backend`（`backend/app/services/error_event.rb`） | `POST /errors` に、鍵を付けて送る |
 
 アプリ、エラーの種類、ファイル、メソッドが同じなら、同じエラーとみなす。
 
 保存したエラーは、GitHub Actions（`.github/workflows/error_issues.yml`）が1時間に1回読み、新しいものを `error-found` ラベルのissueにする。ログインや権限に関わるおそれがあるエラーは、issueにせず件数だけを実行結果に出す。
 
 ## 手元で動かす
+
+次の手順は、`backend` から送るときのもの。`api` は、手元ではエラーを送らず、ターミナルに出すだけ。2つをつないだ動きは、`api` の `npm run test:built` で確かめる。
 
 Cloudflareのアカウントは要らない。Node.js 22以上を使う。
 

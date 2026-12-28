@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply sabo-learn --local && wrangler dev",
     "dev:e2e": "wrangler d1 migrations apply sabo-learn --local && wrangler dev test/e2e-server.ts",
-    "build": "wrangler deploy --dry-run --outdir dist",
+    "build": "wrangler deploy --dry-run --outdir dist && node build.mjs",
     "typecheck": "wrangler types && tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:built": "node --test test/built.test.mjs"
   },
   "dependencies": {
     "hono": "^5.0.3",

@@ -30,6 +30,12 @@
 RECORD=1 bundle exec rspec spec/requests/contract_spec.rb
 ```
 
+## エラーを知らせる
+
+思わぬエラーが起きると、`src/report.ts` が [error-receiver](../error-receiver/README.md) に知らせる。ログインに関わるものを除いて、1時間に1回issueになる。送るのは、エラーの種類、ファイル、行、関数、APIの経路だけ。エラーの文章には利用者のデータが混ざることがあるので、送らない。
+
+公開するAPIは1つのファイルにまとまっているので、エラーからはそのファイルの行しか分からない。`build.mjs` が、ビルドのときに `src/` の行との対応表を埋め込む。
+
 ## 手元で動かす
 
 画面と一緒に動かすときは、リポジトリの直下で `make setup` を実行する（[README.md](../README.md)）。Cloudflareのアカウントは要らない。
@@ -39,6 +45,8 @@ APIだけを動かすときは、Node.js 22以上を使い、`api` で `npm ci` 
 ブラウザのテスト（`frontend/app/e2e/`）は、`npm run dev:e2e` で動かしたAPIを使う。テスト用のユーザーを作る入口（`test/e2e-server.ts`）が加わるだけで、公開するAPIには入らない。
 
 テストは `npm test`、型の確認は `npm run typecheck`。
+
+公開するのと同じ形で確かめるときは、`error-receiver` で `npm ci` と `npm run build` を実行してから、`api` で `npm run build` と `npm run test:built` を実行する。
 
 ## Cloudflareに公開する
 

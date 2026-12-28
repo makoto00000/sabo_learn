@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { addCoin } from "./coin";
 import { login } from "./login";
 import { savePlaylist } from "./playlist";
+import { report } from "./report";
 import { setMultiWallpaper, setSoloWallpaper } from "./room";
 import { authenticate, type Variables } from "./session";
 import { buyMusic, buyWallpaper, musicsForSale, wallpapersForSale } from "./shop";
@@ -28,6 +29,7 @@ app.notFound((c) => c.json({ error: "Not Found" }, 404));
 // The answer does not say what happened: the message can have a user's data in it.
 app.onError((error, c) => {
   console.error(error);
+  report(error, c);
   return c.json({ error: "Internal Server Error" }, 500);
 });
 
