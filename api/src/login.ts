@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
 import { Invalid, KeysUnavailable, verifyIdToken } from "./google";
 import { giveCookie, startSession } from "./session";
 
@@ -6,31 +7,43 @@ type User = { id: number; name: string; email: string; birthday: string | null; 
 type NewUser = { uid: string; name: string; email: string };
 
 const EMAIL = /^[\w+\-.]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]+$/i;
+const FAILED = "/login?failed";
 
 // For the server of Next.js, which puts the token in a cookie itself
-export const login = (c: Context<{ Bindings: Env }>) => logIn(c, (user, token) => c.json({ user: { ...user, token } }));
+export async function login(c: Context<{ Bindings: Env }>) {
+  const body: unknown = await c.req.json().catch(() => null);
+  const result = await logIn(c.env, (body as { id_token?: unknown } | null)?.id_token);
+  if ("status" in result) return c.json({ error: "ログインに失敗しました" }, result.status);
 
-// For the browser, which must not see the token
-export const loginWithCookie = (c: Context<{ Bindings: Env }>) =>
-  logIn(c, (user, token) => {
-    giveCookie(c, token);
-    return c.json({ user });
-  });
+  const { name, email, birthday, coin } = result.user;
+  return c.json({ user: { name, email, birthday, coin, token: result.token } });
+}
 
-async function logIn(c: Context<{ Bindings: Env }>, answer: (user: Omit<User, "id">, token: string) => Response) {
+// Where Google moves the browser after a login. It sends the ID token as a form, so the answer is a page to go to.
+// https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+export async function loginFromGoogle(c: Context<{ Bindings: Env }>) {
+  const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+  // The script of Google puts the same word in a cookie and in the form. Another site cannot read or write our cookie.
+  const word = getCookie(c, "g_csrf_token");
+  if (!word || form.g_csrf_token !== word) return c.redirect(FAILED, 303);
+
+  const result = await logIn(c.env, form.credential);
+  if ("status" in result) return c.redirect(FAILED, 303);
+  giveCookie(c, result.token);
+  return c.redirect("/", 303);
+}
+
+async function logIn(env: Env, idToken: unknown): Promise<{ user: User; token: string } | { status: 401 | 422 | 503 }> {
   const failed = (status: 401 | 422 | 503, reason: string) => {
     console.warn(`Google login failed: ${reason}`);
-    return c.json({ error: "ログインに失敗しました" }, status);
+    return { status };
   };
 
   try {
-    const body: unknown = await c.req.json().catch(() => null);
-    const claims = await verifyIdToken((body as { id_token?: unknown } | null)?.id_token, c.env.GOOGLE_CLIENT_ID);
-    const user = (await find(c.env.DB, claims.sub)) ?? (await register(c.env.DB, claims.sub, claims.name, claims.email));
+    const claims = await verifyIdToken(idToken, env.GOOGLE_CLIENT_ID);
+    const user = (await find(env.DB, claims.sub)) ?? (await register(env.DB, claims.sub, claims.name, claims.email));
     if (!user) return failed(422, "cannot register");
-
-    const { name, email, birthday, coin } = user;
-    return answer({ name, email, birthday, coin }, await startSession(c.env.DB, user.id));
+    return { user, token: await startSession(env.DB, user.id) };
   } catch (error) {
     if (error instanceof Invalid) return failed(401, error.message);
     if (error instanceof KeysUnavailable) return failed(503, error.message);
