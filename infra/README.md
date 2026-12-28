@@ -74,7 +74,7 @@ Terraformが動く前に要るものは、Terraformでは作れない。`setup.s
 | environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
 | environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN` |
 | Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
-| Repository variables | `ERROR_RECEIVER_INGEST_KEY_SHA256`、`ERROR_RECEIVER_READ_KEY_SHA256`、`CLOUDFLARE_DEPLOY` |
+| Repository variables | `ERROR_RECEIVER_READ_KEY_SHA256`、`CLOUDFLARE_DEPLOY` |
 
 次の1つは、`setup.sh` では作れない。GitHubの画面か `gh variable set GOOGLE_CLIENT_ID` で登録する。
 
@@ -83,5 +83,4 @@ Terraformが動く前に要るものは、Terraformでは作れない。`setup.s
 | GoogleのクライアントID（公開してよい値）。ないと、APIはログインをすべて拒む | Repository variables の `GOOGLE_CLIENT_ID` |
 
 - stateには値がそのまま残るので、トークンと鍵はTerraformに渡さない。Workerに渡すのは鍵のハッシュで、Workerは届いた鍵のハッシュと比べる
-- `backend` がエラーを送る鍵は、手元の `infra/sender.env` だけに置く（コミットされない）。`api` は鍵を使わない
 - トークンの期限は1年。切れる前にもう一度 `up` を動かす

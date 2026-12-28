@@ -31,7 +31,6 @@ describe("a request that cannot be read", () => {
     expect(await user()).toEqual(before);
   });
 
-  // Rails answered with the message of its exception here.
   it("does not show what went wrong inside when there is no wallpaper", async () => {
     expect(await (await send("PUT", "/wallpaper/solo", "{}")).json()).toEqual({ error: "不正なリクエスト" });
   });

@@ -13,11 +13,11 @@ module IssuePlan
   MAX_FILES = 10
   FEATURE = "機能の追加".freeze
   # What decides pass or fail, or what the tests cannot judge.
-  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|Gemfile(\.lock)?|\.rubocop[^/]*|\.rspec|(rails|spec)_helper\.rb|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.(config|setup)\.[a-z]+)\z|\Abackend/db/}
+  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.(config|setup)\.[a-z]+)\z|\Aapi/(migrations/|wrangler\.jsonc|build\.mjs|test/built\.test\.mjs)}
   # Only these have checks that can say whether a change works.
-  CHECKED = %r{\A(frontend/app/(?!e2e/)|backend/)}
+  CHECKED = %r{\A(frontend/app/(?!e2e/)|api/)}
   # Plans that change these often describe what is weak today. Claude's answer alone can miss it.
-  SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|(application|users)_controller|models/user\.rb|routes\.rb|\Asocket-server/|\Aapi/src/(index|login|user)\.ts}i
+  SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|\Asocket-server/|\Aapi/src/(index|login|user)\.ts}i
 
   module_function
 

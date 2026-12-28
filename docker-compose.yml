@@ -1,18 +1,5 @@
 # `make setup` starts api, front and websocket (Makefile). The values in ${} come from .env.
 services:
-  db:
-    image: mysql:8.2
-    environment:
-      MYSQL_ROOT_PASSWORD: password
-      TZ: "Asia/Tokyo"
-    command: --default-authentication-plugin=mysql_native_password
-    volumes:
-      - mysql-data:/var/lib/mysql
-      - /tmp/dockerdir:/etc/mysql/conf.d/
-    ports:
-      - 3307:3307
-
-  # The API in TypeScript. The frontend uses this one.
   api:
     image: node:24
     working_dir: /api
@@ -32,24 +19,6 @@ services:
     ports:
       - 8787:8787
     # No tty: with one, wrangler asks before it makes the tables, and waits for an answer.
-
-  # The API before that. Nothing calls it. contract/ is recorded with it.
-  rails:
-    build: ./backend/
-    command: /bin/sh -c "rm -f tmp/pids/server.pid && bundle _2.4.20_ install && bundle exec rails s -p 3000 -b '0.0.0.0'"
-    volumes:
-      - ./backend:/api
-      - ./contract:/contract
-      - ./backend/vendor/bundle:/api/vendor/bundle
-    environment:
-      RAILS_ENV: development
-      TZ: Asia/Tokyo
-    depends_on:
-      - db
-    ports:
-      - 3000:3000
-    tty: true
-    stdin_open: true
 
   front:
     build: ./frontend/
@@ -94,7 +63,6 @@ services:
       start_period: 10m
 
 volumes:
-  mysql-data:
   api-node-modules:
   api-data:
   front-node-modules:

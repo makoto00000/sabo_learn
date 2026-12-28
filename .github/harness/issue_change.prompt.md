@@ -10,9 +10,9 @@
 
 ## 守ること（スクリプトが検査し、外れていれば不合格にする）
 
-- `files` にないファイルは変えない。新しいテストのファイル（`frontend/app/__tests__/` の `.test.tsx`、`backend/spec/` の `_spec.rb`）は作ってよい。
+- `files` にないファイルは変えない。新しいテストのファイル（`frontend/app/__tests__/` の `.test.tsx`、`api/test/` の `.test.ts`）は作ってよい。
 - 既存のテストや、その中の確認を減らさない。テストを飛ばさない。
-- `eslint-disable`、`@ts-ignore`、`rubocop:disable` などで検査を止めない。
+- `eslint-disable`、`@ts-ignore` などで検査を止めない。
 - 変更は、足した行と消した行を合わせて300行まで。
 - `kind` が「不具合の修正」のときは、直す前のコードでは失敗し、直したあとは通るテストを足す。
 

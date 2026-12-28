@@ -2,7 +2,7 @@ name: Issue Attempt
 
 # One attempt at a labelled issue, called up to three times by issue_plan.yml:
 #   edit      Claude changes files. It has the Claude token, and runs no command and no code of the repository.
-#   frontend, backend   run the checks on the change. They run code written by Claude, so they get no secret.
+#   frontend, api   run the checks on the change. They run code written by Claude, so they get no secret.
 #   result    says whether every check passed
 # The change goes from job to job as a patch, always on top of the same commit.
 
@@ -29,7 +29,7 @@ jobs:
     outputs:
       ok: ${{ steps.inspect.outputs.ok }}
       frontend: ${{ steps.inspect.outputs.frontend }}
-      backend: ${{ steps.inspect.outputs.backend }}
+      api: ${{ steps.inspect.outputs.api }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -160,68 +160,60 @@ jobs:
           path: ${{ runner.temp }}/frontend-app.md
           retention-days: 7
 
-  backend:
+  api:
     needs: edit
-    if: needs.edit.outputs.ok == 'true' && needs.edit.outputs.backend == 'true'
-    # The same runner as backend_test.yml: there is no Ruby 3.2.2 for ubuntu-latest.
-    runs-on: ubuntu-24.04
+    if: needs.edit.outputs.ok == 'true' && needs.edit.outputs.api == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       failed: ${{ steps.checks.outputs.failed }}
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: 1234
-          MYSQL_ROOT_HOST: '%'
-        ports:
-          - 3306:3306
-        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 10s --health-retries 30
+    env:
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/setup-node@v7
         with:
-          ruby-version: 3.2.2
-          bundler-cache: true
-          working-directory: backend
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
 
       - uses: actions/download-artifact@v4
         with:
           name: change-of-attempt-${{ inputs.number }}
           path: ${{ runner.temp }}/in
 
-      - name: Set up the database
-        working-directory: backend
-        env:
-          RAILS_ENV: test
+      # The test of what was built also runs error-receiver.
+      - name: Install
         run: |
-          cp config/database.yml.ci config/database.yml
-          bundle exec rails db:create db:schema:load
+          (cd api && npm ci)
+          (cd error-receiver && npm ci && npm run build)
 
       - name: Run the checks
         id: checks
         env:
           KIND: ${{ fromJSON(inputs.plan).kind }}
         run: |
-          source .github/harness/run_checks.sh "$RUNNER_TEMP/in/change.patch" backend
-          check rubocop bundle exec rubocop
-          check rspec bundle exec rspec
-          check_tests_fail_before_the_fix bundle exec rspec
+          source .github/harness/run_checks.sh "$RUNNER_TEMP/in/change.patch" api
+          check tsc npm run typecheck
+          check vitest npm test
+          check build npm run build
+          check test:built npm run test:built
+          check_tests_fail_before_the_fix npx vitest run
           finish
 
       - uses: actions/upload-artifact@v7
         if: steps.checks.outputs.failed != ''
         with:
-          name: backend-of-attempt-${{ inputs.number }}
-          path: ${{ runner.temp }}/backend.md
+          name: api-of-attempt-${{ inputs.number }}
+          path: ${{ runner.temp }}/api.md
           retention-days: 7
 
   result:
-    needs: [edit, frontend, backend]
+    needs: [edit, frontend, api]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -238,7 +230,7 @@ jobs:
         id: result
         env:
           INSPECTED: ${{ needs.edit.outputs.ok }}
-          FAILED: ${{ needs.frontend.outputs.failed }} ${{ needs.backend.outputs.failed }}
+          FAILED: ${{ needs.frontend.outputs.failed }} ${{ needs.api.outputs.failed }}
         run: |
           failed=$(echo "$FAILED" | xargs)
           if [ "$INSPECTED" != "true" ]; then failed="変更の範囲"; fi

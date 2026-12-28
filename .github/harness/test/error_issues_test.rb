@@ -18,7 +18,7 @@ class ErrorIssuesTest < Minitest::Test
       @created = []
     end
 
-    def exist?(file) = %w[backend/app/models/music.rb backend/app/controllers/api/v1/users_controller.rb api/src/shop.ts api/src/login.ts].include?(file)
+    def exist?(file) = %w[api/src/shop.ts api/src/login.ts].include?(file)
     def in_history?(commit) = commit == OLD
     def permalink(file, line, commit) = "https://example.test/#{commit || SHA}/#{file}#L#{line}"
 
@@ -28,9 +28,10 @@ class ErrorIssuesTest < Minitest::Test
     end
   end
 
+  # What the Worker in api/ sends (api/src/report.ts)
   def error(changes = {})
-    { "app" => "backend", "error_class" => "NoMethodError", "file" => "app/models/music.rb", "line" => 12, "method" => "as_json",
-      "route" => "GET /api/v1/musics", "detail" => "undefined method title for nil", "commit_sha" => OLD, "count" => 10,
+    { "app" => "api", "error_class" => "TypeError", "file" => "src/shop.ts", "line" => 12, "method" => "<anonymous>",
+      "route" => "GET /api/v1/musics", "detail" => "Cannot read properties of undefined", "commit_sha" => OLD, "count" => 10,
       "first_seen" => "2026-12-23T01:00:00Z", "last_seen" => "2026-12-23T02:00:00Z" }.merge(changes)
   end
 
@@ -47,28 +48,9 @@ class ErrorIssuesTest < Minitest::Test
   def test_a_new_error_becomes_an_issue
     assert_equal [101], file([error])[:created].map { |c| c[:number] }
     title, body = @repo.created.first
-    assert_equal "backendでNoMethodErrorが起きている（app/models/music.rb の as_json）", title
-    ["https://example.test/#{OLD}/backend/app/models/music.rb#L12", "GET /api/v1/musics", "undefined method title for nil",
-     "10回", "2026-12-23T01:00:00Z", "2026-12-23T02:00:00Z"].each { |text| assert_includes body, text }
-  end
-
-  # What the Worker in api/ sends (api/src/report.ts)
-  def api_error(changes = {})
-    error("app" => "api", "error_class" => "TypeError", "file" => "src/shop.ts", "line" => 7, "method" => "<anonymous>",
-          "detail" => "Cannot read properties of undefined").merge(changes)
-  end
-
-  def test_an_error_of_the_api_becomes_an_issue
-    file([api_error])
-    title, body = @repo.created.first
     assert_equal "apiでTypeErrorが起きている（src/shop.ts の <anonymous>）", title
-    ["https://example.test/#{OLD}/api/src/shop.ts#L7", "Cannot read properties of undefined"].each { |text| assert_includes body, text }
-  end
-
-  def test_an_error_in_the_login_of_the_api_is_only_counted
-    result = file([api_error("file" => "src/login.ts", "route" => nil)])
-    assert_empty @repo.created
-    assert_equal 1, result[:sensitive]
+    ["https://example.test/#{OLD}/api/src/shop.ts#L12", "GET /api/v1/musics", "Cannot read properties of undefined",
+     "10回", "2026-12-23T01:00:00Z", "2026-12-23T02:00:00Z"].each { |text| assert_includes body, text }
   end
 
   def test_optional_values_may_be_missing
@@ -92,8 +74,8 @@ class ErrorIssuesTest < Minitest::Test
 
   def test_errors_are_told_apart_by_app_class_file_and_method
     refute_equal ErrorIssues.key(error), ErrorIssues.key(error("method" => "other"))
-    refute_equal ErrorIssues.key(error), ErrorIssues.key(error("error_class" => "TypeError"))
-    refute_equal ErrorIssues.key(error), ErrorIssues.key(error("file" => "app/models/user.rb"))
+    refute_equal ErrorIssues.key(error), ErrorIssues.key(error("error_class" => "RangeError"))
+    refute_equal ErrorIssues.key(error), ErrorIssues.key(error("file" => "src/user.ts"))
   end
 
   # Anyone can write a marker into an issue on a public repository, to keep an error from being filed.
@@ -118,9 +100,8 @@ class ErrorIssuesTest < Minitest::Test
   end
 
   def test_what_touches_login_or_permissions_is_only_counted
-    [{ "file" => "app/controllers/api/v1/users_controller.rb" }, { "route" => "POST /api/v1/google_login" },
-     { "error_class" => "ActionController::InvalidAuthenticityToken" }, { "method" => "reset_password" },
-     { "detail" => "undefined method token for nil" }].each do |changes|
+    [{ "file" => "src/login.ts" }, { "route" => "POST /auth/google/callback" }, { "error_class" => "JWKSNoMatchingKeyToken" },
+     { "method" => "startSession" }, { "detail" => "token" }].each do |changes|
       result = file([error(changes)])
       assert_empty @repo.created, changes
       assert_equal 1, result[:sensitive], changes
@@ -129,7 +110,7 @@ class ErrorIssuesTest < Minitest::Test
   end
 
   def test_values_out_of_form_are_not_filed_and_not_shown
-    bad = [error("app" => "other"), error("file" => "app/models/gone.rb"), error("file" => "app/../app/models/music.rb"),
+    bad = [error("app" => "other"), error("file" => "src/gone.ts"), error("file" => "src/../src/shop.ts"),
            error("method" => "a\n@someone"), error("detail" => "x" * 201), error("detail" => 5), error("line" => "12"), error("line" => 0),
            error("count" => nil), error("last_seen" => "yesterday"), error("commit_sha" => "main"), error("message" => "taro@example.com"),
            error.reject { |k, _| k == "method" }, error("error_class" => ""), "text", nil]
@@ -141,7 +122,7 @@ class ErrorIssuesTest < Minitest::Test
   end
 
   def test_a_value_cannot_get_out_of_its_block
-    file([error("method" => "`", "detail" => "undefined method ``` for nil")])
+    file([error("method" => "`", "detail" => "a ``` b")])
     title, body = @repo.created.first
     assert_includes body, "\n````\n"
     assert_includes title, "`"

@@ -238,7 +238,7 @@ jobs:
             exit 1
           fi
           git fetch --quiet --depth 1 origin "$HEAD_SHA"
-          jq -r '.files[].path | select(test("(^|/)(package(-lock)?\\.json|Gemfile(\\.lock)?)$"))' .pr-context/pr.json |
+          jq -r '.files[].path | select(test("(^|/)package(-lock)?\\.json$"))' .pr-context/pr.json |
             while IFS= read -r file; do git checkout "$HEAD_SHA" -- "$file"; done
           ruby .github/harness/node_engines.rb develop "$REPO" .pr-context < .pr-context/pr.json
           ruby .github/harness/automerge.rb .pr-context < .pr-context/pr.json

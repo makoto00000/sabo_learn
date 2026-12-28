@@ -1,5 +1,7 @@
 # インフラ
 
+2024年にAWSで公開したときの資料。今の構成は [infra/README.md](../infra/README.md) にある。
+
 ## 構成図
 
 ![インフラ構成図](https://github.com/makoto00000/sabo_learn/assets/65654634/de75ef3c-dbcb-40e3-8c32-14eed87d46a6)

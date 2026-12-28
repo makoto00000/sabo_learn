@@ -286,7 +286,7 @@ class DependabotCommentTest < Minitest::Test
 
   def verdict(body, updated_from: "3.1.20", key: "abc123", files: {})
     Dir.mktmpdir do |dir|
-      pr = { "body" => "Bumps [bcrypt](https://github.com/a/b) from #{updated_from} to 3.1.22.", "files" => [{ "path" => "backend/Gemfile.lock" }] }
+      pr = { "body" => "Bumps [bcrypt](https://github.com/a/b) from #{updated_from} to 3.1.22.", "files" => [{ "path" => "api/package-lock.json" }] }
       { "ci-results.json" => [{ "name" => "Backend Test", "conclusion" => "success" }], "node.json" => [],
         "published.json" => { "bcrypt" => "2026-01-01T00:00:00Z" }, "pr.json" => pr, **files }.each { |f, v| File.write(File.join(dir, f), JSON.generate(v)) unless v.nil? }
       comments = File.join(dir, "comments.json")

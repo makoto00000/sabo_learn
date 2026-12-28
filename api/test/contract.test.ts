@@ -6,7 +6,7 @@ import app from "../src/index";
 import { startSession } from "../src/session";
 import { idToken, serveGoogleKeys } from "./google";
 
-// The same requests as backend/spec/requests/contract_spec.rb. expected.json is what Rails did.
+// expected.json is what Rails, which this API replaced, did with the same requests.
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 type Request = { name: string; google?: Row; method?: string; path?: string; body?: unknown; as?: number; authorization?: string };

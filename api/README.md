@@ -1,6 +1,6 @@
 # api
 
-`backend/` のAPIを、TypeScriptで書き直してCloudflareのWorkerで動かすもの。フロントエンドはこのAPIを呼ぶ。`backend/` は、この後の変更で消す。
+画面が呼ぶAPI。TypeScriptで書き、CloudflareのWorkerで動かす。以前はRailsで動いていた。
 
 | API | 内容 |
 |---|---|
@@ -13,22 +13,15 @@
 | `POST /api/v1/user/music/:id`、`/wallpaper/:id` | 音楽、壁紙を買う |
 | `GET /api/v1/musics`、`/wallpapers` | 売っている音楽、壁紙の一覧を返す |
 
-ログインはGoogleだけにする。パスワードの登録とログインは移さない。
+ログインはGoogleだけ。
 
 トークンは24時間で使えなくなる。データベースにはトークンのハッシュだけを保存する。
 
-## Railsと同じ動きか確かめる
+## Railsのときと同じ動きか確かめる
 
-`contract/requests.json` に、最初のデータと送るリクエストを書いてある。`contract/expected.json` は、それをRailsに送ったときの応答と、データベースの変化の記録。
+`contract/requests.json` に、最初のデータと送るリクエストを書いてある。`contract/expected.json` は、それをRailsに送ったときの応答と、データベースの変化の記録。`api/test/contract.test.ts` が、同じリクエストをこのAPIに送り、記録と同じになるかを確かめる。
 
-- `backend/spec/requests/contract_spec.rb` は、記録が今のRailsと合うかを確かめる
-- `api/test/contract.test.ts` は、同じリクエストを新しいAPIに送り、記録と同じになるかを確かめる
-
-リクエストを足したら、`backend` で次を動かして記録を作り直す。
-
-```sh
-RECORD=1 bundle exec rspec spec/requests/contract_spec.rb
-```
+動きをわざと変えるときは、`expected.json` の該当する部分も同じPRで直す。
 
 ## エラーを知らせる
 

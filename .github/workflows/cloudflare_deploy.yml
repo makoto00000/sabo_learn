@@ -46,7 +46,6 @@ concurrency:
 env:
   TERRAFORM_VERSION: "1.17.3"
   DESTROY: ${{ inputs.destroy && '-destroy' || '' }}
-  TF_VAR_ingest_key_sha256: ${{ vars.ERROR_RECEIVER_INGEST_KEY_SHA256 }}
   TF_VAR_read_key_sha256: ${{ vars.ERROR_RECEIVER_READ_KEY_SHA256 }}
   TF_VAR_google_client_id: ${{ vars.GOOGLE_CLIENT_ID }}
   WRANGLER_SEND_METRICS: "false"
