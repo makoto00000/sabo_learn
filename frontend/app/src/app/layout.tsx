@@ -3,7 +3,6 @@ import { DM_Sans } from "next/font/google";
 import "./styles/globals.css";
 import "ress";
 import NextAuthProvider from "./providers/NextAuth";
-import Script from "next/script";
 import { GoogleAnalytics } from '@next/third-parties/google'
 
 const sans = DM_Sans({ subsets: ["latin"] });
@@ -45,11 +44,6 @@ export default function RootLayout({
     <html lang="ja">
       <body className={sans.className}>
         <NextAuthProvider>{children}</NextAuthProvider>
-        <Script
-          src="https://docs.opencv.org/3.4.0/opencv.js"
-          strategy="beforeInteractive"
-          async={true}
-        />
       </body>
       {process.env.NODE_ENV === 'production' && <GoogleAnalytics gaId={gaId}/>}
     </html>

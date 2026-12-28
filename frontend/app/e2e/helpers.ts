@@ -24,3 +24,10 @@ export async function closeWelcome(page: Page) {
   await page.getByRole("button", { name: "キャンセル" }).click();
   await expect(page.getByText("Sabo Learnへようこそ!")).toBeHidden();
 }
+
+export async function enterSoloRoom(page: Page, context: BrowserContext, request: APIRequestContext, baseURL: string) {
+  await loginAs(context, await newUser(request), baseURL);
+  await page.goto("/soloroom");
+  await page.getByText("自習室へ移動").click();
+  await expect(page.getByText("Studying", { exact: true })).toBeVisible();
+}
