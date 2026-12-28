@@ -58,6 +58,7 @@
         width: 50%;
         .wallpaperImage {
           width: 100%;
+          max-width: 320px;
           height: auto;
           margin-right: 20px;
           @media (orientation: landscape) {
