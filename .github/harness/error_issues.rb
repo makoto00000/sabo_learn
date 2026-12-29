@@ -10,8 +10,8 @@ require "time"
 require_relative "issue_plan"
 
 module ErrorIssues
-  LABEL = "error-found".freeze
-  AUTHOR = "github-actions[bot]".freeze
+  LABEL = IssuePlan::FOUND
+  AUTHOR = IssuePlan::BOT
   MAX_PER_RUN = 3
   MAX_OPEN = 10
   # Where the code of each app is.

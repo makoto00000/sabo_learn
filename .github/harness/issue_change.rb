@@ -2,6 +2,7 @@
 #   issue_change.rb inspect PLAN.json            problems of the staged change, or nothing (run in the checkout)
 #   issue_change.rb areas                        frontend=true|false and api=true|false for the staged change
 #   issue_change.rb tests DIR                    staged test files under DIR, relative to it
+#   issue_change.rb reproduced ERROR LOG         fails when the log of a test run does not have the error of the issue
 #   issue_change.rb shown EXECUTION.json         Claude's answers, without text that may not be public
 #   issue_change.rb title PLAN.json                            the pull request title
 #   issue_change.rb body NUMBER PLAN.json SHOWN.json ATTEMPT   the pull request body
@@ -31,8 +32,10 @@ module IssueChange
     list = changes.flat_map { |c| file_problems(plan, c) }
     list << "#{changes.size}ファイルを変えた（#{IssuePlan::MAX_FILES}まで）" if changes.size > IssuePlan::MAX_FILES
     list << "#{lines}行を変えた（#{MAX_LINES}行まで）" if lines > MAX_LINES
-    if plan["kind"] == "不具合の修正" && changes.none? { |c| c["path"].match?(TEST) && c["after"] }
-      list << "不具合の修正なのに、テストを足していない"
+    tests = changes.select { |c| c["path"].match?(TEST) && c["after"] }.map { |c| c["path"] }
+    list << "不具合の修正なのに、テストを足していない" if plan["kind"] == IssuePlan::BUG && tests.empty?
+    if plan["error"] && tests.none? { |t| t.start_with?(app_of(plan["error"])) }
+      list << "起きたエラーの修正なのに、`#{app_of(plan["error"])}` にテストを足していない"
     end
     list
   end
@@ -52,6 +55,29 @@ module IssueChange
     end
     found.map { |f| "`#{path}`: #{f}" }
   end
+
+  def app_of(error) = error["path"][%r{\A[^/]+/}]
+
+  FRAME = %r{\A\s+(?:at (?:async )?(?:new )?(?:(?<name>.*) \()?|❯ (?:(?<name>\S.*) )?)(?<path>\S+?):\d+:\d+\)?\s*\z}
+
+  # The same class, file and method, taken from the first place in our code, as api/src/report.ts does.
+  # In the log an error is its class and message, and then its places.
+  def reproduced?(error, log)
+    lines = log.gsub(/\e\[[\d;]*m/, "").lines(chomp: true)
+    lines.each_index.select { |i| lines[i].match?(/\A#{Regexp.escape(error["class"])}(?::|\z)/) }.any? do |i|
+      frames = lines.drop(i + 1).first(200).drop_while { |l| !l.match?(FRAME) }.map { |l| l.match(FRAME) }.take_while(&:itself)
+      place = frames.lazy.filter_map { |f| place(f, app_of(error)) }.first
+      place && place[0] == error["path"] && same_name?(place[1], error["method"])
+    end
+  end
+
+  def place(frame, app)
+    file = frame["path"][%r{(?:\A|/#{Regexp.escape(app)})(src/.+)\z}, 1] unless frame["path"].include?("/node_modules/")
+    file && [app + file, frame["name"].to_s[/\A(?:[\w$]+\.)*([A-Za-z_$][\w$]*)(?: \[as .*\])?\z/, 1] || "<anonymous>"]
+  end
+
+  # The bundler adds a number to a name that is used twice.
+  def same_name?(*names) = names.map { |n| n.sub(/\d+\z/, "") }.uniq.one?
 
   def more?(pattern, before, after) = after.to_s.scan(pattern).size > before.to_s.scan(pattern).size
 
@@ -115,6 +141,7 @@ module IssueChange
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
     parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
     parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（型チェック、テスト、ビルド。frontendはlintも）が通った。E2Eは、このPRのCIで動く。"
+    parts << "足したテストが、直す前のコードで、issueと同じエラー（種類、ファイル、メソッドが同じ）を起こすことも確かめた。" if plan["error"]
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
     parts << other_problems(shown)
     "#{parts.join("\n\n")}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
@@ -144,11 +171,12 @@ if $PROGRAM_NAME == __FILE__
   when "tests"
     dir = "#{args.fetch(0)}/"
     puts IssueChange.staged.select { |c| c["after"] && c["path"].match?(IssueChange::TEST) && c["path"].start_with?(dir) }.map { |c| c["path"].delete_prefix(dir) }
+  when "reproduced" then exit IssueChange.reproduced?(JSON.parse(args.fetch(0)), File.read(args.fetch(1), encoding: "UTF-8").scrub)
   when "shown"
     text = File.file?(args.fetch(0)) ? File.read(args[0], encoding: "UTF-8") : ""
     puts JSON.generate(IssueChange.shown(IssuePlan.structured(text)) { |file| IssueChange.committed(file) })
   when "title" then puts IssueChange.pr_title(json.(args.fetch(0)))
   when "body" then print IssueChange.pr_body(Integer(args.fetch(0)), json.(args.fetch(1)), json.(args.fetch(2)), Integer(args.fetch(3)))
-  else abort "usage: issue_change.rb inspect|areas|tests|shown|title|body"
+  else abort "usage: issue_change.rb inspect|areas|tests|reproduced|shown|title|body"
   end
 end
