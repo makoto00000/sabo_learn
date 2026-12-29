@@ -2,7 +2,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useSortable } from "@dnd-kit/sortable";
 import { Music } from "@/app/types/User";
 import styles from "@/app/features/home/components/homeContent/setting/music/playlist/Card.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 
 const trackPath = "/tracks/";
 

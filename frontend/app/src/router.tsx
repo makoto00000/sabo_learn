@@ -1,8 +1,8 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { captureException } from "@sentry/react";
 import { createRef } from "react";
-import { getCurrentUser, getMusics, getWallpapers } from "./api";
-import NotFound from "./NotFound";
+import { getCurrentUser, getMusics, getWallpapers } from "@/app/utils/api";
+import NotFound from "@/app/not-found/page";
 
 async function userOr(elsewhere: "/login" | "/lp") {
   const user = await getCurrentUser();
@@ -22,17 +22,20 @@ const page = <Path extends string>(path: Path, component: ReturnType<typeof lazy
 const home = createRoute({
   getParentRoute: () => root,
   path: "/",
+  // What was earned in the room, which ResultModal shows
+  validateSearch: ({ time, coin, prevCoin }): { time?: number; coin?: number; prevCoin?: number } =>
+    [time, coin, prevCoin].every(Number.isFinite) ? ({ time, coin, prevCoin } as Record<string, number>) : {},
   loader: async () => {
     const [currentUser, wallpapers, musics] = await Promise.all([userOr("/lp"), getWallpapers(), getMusics()]);
     return { currentUser, wallpapers, musics: musics && musics.map((music) => ({ ...music, ref: createRef<HTMLAudioElement>() })) };
   },
-  component: lazyRouteComponent(() => import("./Home")),
+  component: lazyRouteComponent(() => import("@/app/page")),
 });
 const soloRoom = createRoute({
   getParentRoute: () => root,
   path: "/soloroom",
   loader: () => userOr("/login"),
-  component: lazyRouteComponent(() => import("./SoloRoom")),
+  component: lazyRouteComponent(() => import("@/app/soloroom/page")),
 });
 const multiRoom = createRoute({
   getParentRoute: () => root,
@@ -42,7 +45,14 @@ const multiRoom = createRoute({
     if (!isGoogleChrome()) throw redirect({ to: "/unsupported" });
     return user;
   },
-  component: lazyRouteComponent(() => import("./MultiRoom")),
+  component: lazyRouteComponent(() => import("@/app/multiroom/page")),
+});
+const login = createRoute({
+  getParentRoute: () => root,
+  path: "/login",
+  // The API puts this in the address when a login failed (api/src/login.ts).
+  validateSearch: ({ failed }): { failed?: string } => (typeof failed === "string" ? { failed } : {}),
+  component: lazyRouteComponent(() => import("@/app/login/page")),
 });
 const signup = createRoute({
   getParentRoute: () => root,
@@ -57,9 +67,9 @@ export const router = createRouter({
     home,
     soloRoom,
     multiRoom,
+    login,
     signup,
     page("/lp", lazyRouteComponent(() => import("@/app/lp/page"))),
-    page("/login", lazyRouteComponent(() => import("@/app/login/page"))),
     page("/terms", lazyRouteComponent(() => import("@/app/terms/page"))),
     page("/privacy", lazyRouteComponent(() => import("@/app/privacy/page"))),
     page("/unsupported", lazyRouteComponent(() => import("@/app/unsupported/page"))),

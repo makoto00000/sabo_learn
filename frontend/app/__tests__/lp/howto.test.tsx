@@ -1,9 +1,9 @@
-import "@testing-library/jest-dom";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import { renderPage } from "../render";
 import Lp from "@/app/lp/page";
 
 // jsdomにはIntersectionObserverがないため、置き換える
-jest.mock("react-intersection-observer", () => ({
+vi.mock("react-intersection-observer", () => ({
   useInView: () => [() => {}, true],
 }));
 
@@ -12,8 +12,8 @@ describe("Lpの使い方", () => {
     [/STEP\.1/, "/lp/howto_step1.webp", "step1_image"],
     [/STEP\.2/, "/lp/howto_step2.webp", "step2_image"],
     [/STEP\.3/, "/lp/howto_step3.webp", "step3_image"],
-  ])("%s のスマホ用とPC用の画像に %s を表示する", (title, path, alt) => {
-    render(<Lp />);
+  ])("%s のスマホ用とPC用の画像に %s を表示する", async (title, path, alt) => {
+    await renderPage(<Lp />);
 
     const heading = screen.getByRole("heading", { name: title });
     const step = heading.parentElement?.parentElement as HTMLElement;

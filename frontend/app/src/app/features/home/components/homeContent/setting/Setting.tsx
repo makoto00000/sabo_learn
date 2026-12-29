@@ -1,5 +1,3 @@
-"use client";
-
 import styles from "@/app/features/home/components/homeContent/setting/Setting.module.scss";
 import { User } from "@/app/types/User";
 import React from "react";

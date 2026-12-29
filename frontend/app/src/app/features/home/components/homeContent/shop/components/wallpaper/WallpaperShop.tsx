@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { useEffect } from "react";
 import { Music, Wallpaper } from "@/app/types/User";
 import { useLoading } from "@/app/components/elements/loading/useLoading";

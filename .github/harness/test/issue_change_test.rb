@@ -77,7 +77,7 @@ class IssueChangeTest < Minitest::Test
     refute_empty edit.(nil, "D")
     refute_empty edit.(before.sub(/it\('b'.*/m, ""))
     refute_empty edit.(before.sub("  expect(2).toBe(2);\n", ""))
-    # The ways of Jest (frontend) and Vitest (api) to leave a test out, or to turn it around
+    # The ways of Vitest, and of Jest before it, to leave a test out, or to turn it around
     ["xit('b'", "fit('b'", "it.skip('b'", "it.only('b'", "it.todo('b'", "it.skipIf(true)('b'", "it.runIf(false)('b'", "it.fails('b'",
      "it.failing('b'", "it.concurrent.skip('b'", "it('b', { skip: true }"].each do |off|
       refute_empty edit.(before.sub("it('b'", off)), off
@@ -183,7 +183,7 @@ class IssueChangeTest < Minitest::Test
 
   # As with the plan: Claude's answer alone can miss a weak point.
   def test_another_problem_in_a_file_about_login_is_hidden
-    ["api/src/session.ts", "frontend/app/src/app/providers/NextAuth.tsx"].each do |file|
+    ["api/src/session.ts", "frontend/app/src/app/components/login/GoogleButton.tsx"].each do |file|
       safe = IssueChange.shown(result("other_problems" => [other("file" => file, "happens" => "SECRET")])) { "const a = 1;\n" }
       refute_includes safe.to_s, "SECRET"
       assert safe["hidden_problems"]

@@ -1,19 +1,10 @@
-import '@testing-library/jest-dom';
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderPage } from "../render";
 import Header from '@/app/components/layouts/header/Header';
 
-jest.mock('next/image', () => ({
-  __esModule: true,
-  default: (props: any) => {
-    const { src, alt, ...rest } = props;
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={alt} {...rest} />;
-  },
-}));
-
 describe('Header', () => {
-  it('renders the logo with the correct attributes', () => {
-    render(<Header />);
+  it('renders the logo with the correct attributes', async () => {
+    await renderPage(<Header />);
     const linkElement = screen.getByRole('link');
     expect(linkElement).toBeInTheDocument();
     expect(linkElement).toHaveAttribute('href', '/');

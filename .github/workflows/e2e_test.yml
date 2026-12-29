@@ -1,7 +1,6 @@
 name: E2E Test
 
-# Runs the main screens in a real browser against the built screens and the API (api/) on this machine.
-# vite: both in one Worker, as they are deployed. next: the same tests on Next.js, until it is removed.
+# Runs the main screens in a real browser. The built screens and the API (api/) run on this machine in one Worker, as they are deployed.
 # The auto-merge verdict waits for this run, so keep it well under 5 minutes.
 
 on:
@@ -23,13 +22,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        front: [ next, vite ]
     env:
-      E2E_FRONT: ${{ matrix.front }}
-      NEXT_TELEMETRY_DISABLED: "1"
       WRANGLER_SEND_METRICS: "false"
 
     steps:
@@ -55,37 +48,16 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      - name: Build the screens and start them with the API (Vite)
-        if: matrix.front == 'vite'
+      - name: Build the screens and start them with the API
         env:
-          NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3001
-          NEXT_PUBLIC_GA_ID: G-DUMMY
-          GOOGLE_CLIENT_ID: e2e
+          VITE_SOCKET_SERVER_URL: http://localhost:3001
+          VITE_GA_ID: G-DUMMY
+          VITE_GOOGLE_CLIENT_ID: e2e
         run: |
-          (cd frontend/app && npx vite build)
-          cd api && nohup npm run dev:app > api.log 2>&1 &
-          echo "E2E_API_URL=http://localhost:4000" >> "$GITHUB_ENV"
-
-      - name: Start the API, and build and start the screens (Next.js)
-        if: matrix.front == 'next'
-        env:
-          API_URL: http://localhost:8787
-          NEXT_PUBLIC_API_URL: http://localhost:8787
-          NEXT_PUBLIC_ROOT_URL: http://localhost:4000
-          NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3001
-          NEXT_PUBLIC_GA_ID: G-DUMMY
-          NEXTAUTH_URL: http://localhost:4000
-          NEXTAUTH_SECRET: e2e
-        run: |
-          (cd api && nohup npm run dev:e2e > api.log 2>&1 &)
-          cd frontend/app
-          npx next build
-          nohup npx next start -p 4000 > front.log 2>&1 &
-
-      - name: Wait for the API and the screens
-        run: |
-          timeout 60 bash -c "until curl -sf -o /dev/null ${E2E_API_URL:-http://localhost:8787}/api/v1/musics; do sleep 1; done"
-          timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:4000/lp; do sleep 1; done'
+          (cd frontend/app && npm run build)
+          cd api
+          nohup npm run dev:e2e > app.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:4000/api/v1/musics; do sleep 1; done'
 
       - name: E2E
         working-directory: frontend/app
@@ -93,17 +65,15 @@ jobs:
           CI: "true"
         run: npm run test:e2e
 
-      - name: Show server logs
+      - name: Show the log of the Worker
         if: failure()
-        run: |
-          tail -n 100 api/api.log || true
-          tail -n 100 frontend/app/front.log || true
+        run: tail -n 100 api/app.log
 
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.front }}
+          name: playwright-report
           path: |
             frontend/app/playwright-report
             frontend/app/test-results

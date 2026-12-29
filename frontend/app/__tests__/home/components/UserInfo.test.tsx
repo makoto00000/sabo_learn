@@ -1,39 +1,22 @@
-import "@testing-library/jest-dom";
 import UserInfo from "@/app/features/home/components/userInfo/UserInfo";
 import styles from "@/app/features/home/components/userInfo/UserInfo.module.scss";
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { signOut } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
-
-jest.mock('next-auth/react', () => ({
-  signOut: jest.fn(),
-}));
-
-jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(),
-}));
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderPage } from "../../render";
 
 describe('UserInfo', () => {
   const mockName = 'John Doe';
   const mockCoin = 100;
 
   beforeEach(() => {
-    (useRouter as jest.Mock).mockReturnValue({
-      replace: jest.fn(),
-    });
-
-    global.fetch = jest.fn(() => Promise.resolve({
-      status: 200,
-    })
-    ) as unknown as jest.MockedFunction<typeof fetch>;
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response())));
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('toggles modal open and close class when userInfoContainer is clicked', () => {
-    render(<UserInfo name={mockName} coin={mockCoin} />);
+  it('toggles modal open and close class when userInfoContainer is clicked', async () => {
+    await renderPage(<UserInfo name={mockName} coin={mockCoin} />);
     const userInfoContainer = screen.getByTestId('userInfo');
     const modal = screen.getByTestId('modal');
 
@@ -53,7 +36,7 @@ describe('UserInfo', () => {
   });
 
   it('renders UserInfo correctly and toggles logOut button on userInfoContainer click', async () => {
-    render(<UserInfo name={mockName} coin={mockCoin} />);
+    await renderPage(<UserInfo name={mockName} coin={mockCoin} />);
     const userInfoContainer = screen.getByTestId('userInfo');
     expect(userInfoContainer).toBeInTheDocument();
 
@@ -63,7 +46,7 @@ describe('UserInfo', () => {
   });
 
   it('signs out the user when logout button is clicked', async () => {
-    render(<UserInfo name={mockName} coin={mockCoin} />);
+    const router = await renderPage(<UserInfo name={mockName} coin={mockCoin} />);
     const userInfoContainer = screen.getByTestId('userInfo');
 
     fireEvent.click(userInfoContainer);
@@ -71,10 +54,17 @@ describe('UserInfo', () => {
     fireEvent.click(logoutButton);
 
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith('/api/logout', { method: 'POST' });
-      expect(signOut).toHaveBeenCalled();
-      expect(useRouter().replace).toHaveBeenCalledWith('/login');
+      expect(fetch).toHaveBeenCalledWith('/api/v1/session', { method: 'DELETE' });
+      expect(router.state.location.pathname).toBe('/login');
     });
+  });
 
+  it('stays on the page when the log out fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))));
+    const router = await renderPage(<UserInfo name={mockName} coin={mockCoin} />);
+    fireEvent.click(screen.getByText('Log out'));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(router.state.location.pathname).toBe('/');
   });
 });

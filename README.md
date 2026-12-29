@@ -60,10 +60,11 @@ make setup
 
 ### Frontend (React)
 
-Next.jsからViteへ移している途中。画面の部品は `frontend/app/src/app/` の1つだけで、Next.jsの機能を使うところは、Viteでは `frontend/app/src/vite/` のファイルに替わる。手元の起動はViteを使い、CIは両方を確かめる。
+Viteでファイルにまとめ、ブラウザで画面を組み立てる。アドレスと画面の対応は `frontend/app/src/router.tsx` にある。
 
 主要ライブラリ
 
+- `@tanstack/react-router`: 画面の移動と、URLで渡す値の型検査。
 - `ress`: リセットCSSを簡便に記述できる。
 - `sass`: cssをscssで記述するため。
 - `dnd-kit`: ドラッグ&ドロップでの並び替え機能を実装するため。
@@ -80,8 +81,8 @@ Next.jsからViteへ移している途中。画面の部品は `frontend/app/src
 ### インフラ
 
 - 開発環境（画面、API、Socket Server）は、すべてDockerコンテナで動かす
-- APIと、エラーを受け取る [error-receiver](error-receiver/README.md) は、TerraformでCloudflareに作る。手順は [infra/README.md](infra/README.md)
-- 画面とSocket Serverは、まだ公開していない
+- 画面とAPIは1つのWorkerにまとめ、エラーを受け取る [error-receiver](error-receiver/README.md) と一緒に、TerraformでCloudflareに作る。手順は [infra/README.md](infra/README.md)
+- Socket Serverは、まだ公開していない
 
 ## ER 図
 

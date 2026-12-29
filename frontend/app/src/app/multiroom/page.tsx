@@ -1,22 +1,13 @@
-import MultiRoom from "@/app/features/room/components/MultiRoom";
-import { getCurrentUser } from "@/app/utils/UserAPI";
-import Loading from "@/app/components/elements/loading/Loading";
-import { Suspense } from "react";
+import Room from "@/app/features/room/components/MultiRoom";
+import { getRouteApi } from "@tanstack/react-router";
 
-export default async function Room() {
-  const currentUser = await getCurrentUser();
-  let userName = "";
-  if (currentUser !== null) {
-    userName = currentUser.name as string;
-  }
+const route = getRouteApi("/multiroom");
 
+export default function MultiRoom() {
+  const currentUser = route.useLoaderData();
   return (
     <main className="main">
-      {/* <Suspense fallback={<Loading />}> */}
-      {currentUser && (
-        <MultiRoom currentUser={currentUser} userName={userName} />
-      )}
-      {/* </Suspense> */}
+      <Room currentUser={currentUser} userName={currentUser.name ?? ""} />
     </main>
   );
 }

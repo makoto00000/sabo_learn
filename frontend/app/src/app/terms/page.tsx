@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import styles from "@/app/terms/terms.module.scss";
 import Header from "@/app/components/layouts/header/Header";
 import Footer from "@/app/components/layouts/footer/Footer";
@@ -20,7 +20,7 @@ export default function Terms() {
           </li>
           <li className={styles.list}>
             当方が当方ウェブサイト上で掲載する本サービス利用に関するルール（
-            <Link href={"/terms"}>https://app.sabolearn.com/terms</Link>
+            <Link to="/terms">https://app.sabolearn.com/terms</Link>
             ）は、本規約の一部を構成するものとします。
           </li>
           <li className={styles.list}>
@@ -277,7 +277,7 @@ export default function Terms() {
         <ol className={styles.paragraph}>
           <li className={styles.list}>
             当方による登録ユーザーの利用者情報の取扱いについては、別途当方プライバシーポリシー（
-            <Link href="/privacy">https://app.sabolearn.com/privacy</Link>
+            <Link to="/privacy">https://app.sabolearn.com/privacy</Link>
             ）の定めによるものとし、登録ユーザーはこのプライバシーポリシーに従って当方が登録ユーザーの利用者情報を取扱うことについて同意するものとします。
           </li>
           <li className={styles.list}>

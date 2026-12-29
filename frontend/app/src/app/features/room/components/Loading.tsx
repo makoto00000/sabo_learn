@@ -1,5 +1,3 @@
-"use client";
-
 import styles from "@/app/features/room/components/Loading.module.scss";
 import Carousel from "./Loading/Carousel";
 import ProgressBar from "./Loading/ProgressBar";

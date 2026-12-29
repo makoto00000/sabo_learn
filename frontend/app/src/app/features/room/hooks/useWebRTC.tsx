@@ -4,7 +4,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import ConnectVideo from "../components/ConnectVideo";
 
-const socket = io(`${process.env.NEXT_PUBLIC_SOCKET_SERVER_URL}`);
+const socket = io(import.meta.env.VITE_SOCKET_SERVER_URL ?? "");
 let isConnectRequested = false;
 
 export function useWebRTC({

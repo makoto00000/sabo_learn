@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { useState } from "react";
 import BuyConfirmModal from "@/app/features/home/components/homeContent/shop/BuyConfirmModal";

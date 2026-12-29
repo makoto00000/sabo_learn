@@ -1,7 +1,6 @@
-"use client";
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import { Link as Scroll } from "react-scroll";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import styles from "@/app/lp/lp.module.scss";
 import React from "react";
 import { useInView } from "react-intersection-observer";
@@ -24,7 +23,7 @@ export default function Lp() {
   return (
     <div className={`${styles.container} background`}>
       <header className={styles.header}>
-        <Link href="/">
+        <Link to="/">
           <Image
             className={styles.logo}
             src="/logo.png"
@@ -58,14 +57,14 @@ export default function Lp() {
               </li>
             </ul>
           </nav>
-          <Link className={styles.loginButton} href="/login">
+          <Link className={styles.loginButton} to="/login">
             ログイン
           </Link>
         </div>
       </header>
 
       <header className={styles.spHeader}>
-        <Link href="/">
+        <Link to="/">
           <Image
             className={styles.logo}
             src="/logo.png"
@@ -125,7 +124,7 @@ export default function Lp() {
               </Scroll>
             </li>
             <li className={styles.headerNavLi}>
-              <Link className={styles.menu__item} href="/login">
+              <Link className={styles.menu__item} to="/login">
                 ログイン
               </Link>
             </li>
@@ -432,7 +431,7 @@ export default function Lp() {
             <span className={styles.buttonMessage}>
               \ さっそく今日の作業を始めよう /
             </span>
-            <Link href="/login" className={styles.loginButton}>
+            <Link to="/login" className={styles.loginButton}>
               自習室へ移動
               <Image
                 className={styles.doorIcon}

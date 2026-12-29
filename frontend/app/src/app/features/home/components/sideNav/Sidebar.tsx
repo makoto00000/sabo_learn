@@ -1,5 +1,5 @@
-import Link from "next/link";
-import Image from "next/image";
+import { Link } from "@tanstack/react-router";
+import Image from "@/app/components/elements/Image";
 import styles from "./Sidebar.module.scss";
 import { SideNav } from "./types/sideNavType";
 
@@ -11,7 +11,7 @@ export default function Sidebar({
   return (
     <nav className={styles.container}>
       <div className={styles.logoContainer}>
-        <Link href="/" className={styles.logoLink}>
+        <Link to="/" className={styles.logoLink}>
           <Image
             className={styles.logo}
             src="/logo.png"

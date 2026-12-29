@@ -1,5 +1,3 @@
-"use client";
-
 import styles from "@/app/features/home/components/homeContent/welcomeModal/WelcomeModal.module.scss";
 import { useState } from "react";
 import { driver } from "driver.js";

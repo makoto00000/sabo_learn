@@ -34,8 +34,8 @@ services:
     environment:
       - CHOKIDAR_USEPOLLING=true
       - API_URL=http://api:8787
-      - NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:3001
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - VITE_SOCKET_SERVER_URL=http://localhost:3001
+      - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4000/lp').then((r) => process.exit(r.ok ? 0 : 1))"]
       interval: 5s
