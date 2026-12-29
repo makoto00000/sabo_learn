@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import app from "../src/index";
 import { startSession } from "../src/session";
-import { idToken, serveGoogleKeys } from "./google";
+import { fromGoogle, idToken, serveGoogleKeys } from "./google";
 
 // How the browser logs in and out, and what it may do with its cookie
 const HOME = "https://sabo.example";
@@ -11,13 +11,6 @@ const person = { sub: "g-1", name: "taro", email: "taro@example.com" };
 
 const send = (method: string, path: string, { headers = OURS as Record<string, string>, token = "", body = undefined as unknown } = {}) =>
   app.request(`${HOME}${path}`, { method, headers: { ...headers, ...(token && { cookie: `token=${token}` }) }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
-// What the browser sends when the page of Google moves it back to us
-const fromGoogle = (form: Record<string, string>, cookie = "g_csrf_token=word") =>
-  app.request(`${HOME}/api/v1/session`, {
-    method: "POST",
-    headers: { "sec-fetch-site": "cross-site", origin: "https://accounts.google.com", "content-type": "application/x-www-form-urlencoded", cookie },
-    body: new URLSearchParams(form).toString(),
-  }, env);
 const login = async (claims: Record<string, unknown> = person) => fromGoogle({ credential: await idToken(claims), g_csrf_token: "word" });
 const cookieOf = (response: Response) => response.headers.get("set-cookie") ?? "";
 const tokenOf = (response: Response) => cookieOf(response).match(/^token=([^;]*)/)![1]!;
@@ -69,7 +62,7 @@ describe("logging in", () => {
     ["has an empty word", { g_csrf_token: "" }, "g_csrf_token="],
     ["has no word anywhere", {}, ""],
   ])("does not log anyone in when the request %s", async (_, form, cookie) => {
-    await nothingFrom(await fromGoogle({ credential: await idToken(person), ...form }, cookie));
+    await nothingFrom(await fromGoogle({ credential: await idToken(person), ...form }, { cookie }));
   });
 
   it("gives nothing for a request without a form", async () => {

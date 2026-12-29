@@ -1,14 +1,8 @@
 {
   "ログイン: 初めての人は登録する": {
-    "status": 200,
+    "status": 303,
     "body": {
-      "user": {
-        "name": "新しい人",
-        "email": "new@example.com",
-        "birthday": null,
-        "coin": 0,
-        "token": "<token>"
-      }
+      "location": "/"
     },
     "added": {
       "users": [
@@ -68,15 +62,9 @@
     }
   },
   "ログイン: メールアドレスは小文字で残す": {
-    "status": 200,
+    "status": 303,
     "body": {
-      "user": {
-        "name": "new",
-        "email": "new.person@example.com",
-        "birthday": null,
-        "coin": 0,
-        "token": "<token>"
-      }
+      "location": "/"
     },
     "added": {
       "users": [
@@ -136,15 +124,9 @@
     }
   },
   "ログイン: 2回目は、Google側の名前やメールアドレスが変わっていても、登録したときのまま": {
-    "status": 200,
+    "status": 303,
     "body": {
-      "user": {
-        "name": "hanako",
-        "email": "hanako@example.com",
-        "birthday": null,
-        "coin": 300,
-        "token": "<token>"
-      }
+      "location": "/"
     },
     "added": {
     },
@@ -152,9 +134,9 @@
     }
   },
   "ログイン: 別の人が使っているメールアドレスでは登録しない": {
-    "status": 422,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -162,9 +144,9 @@
     }
   },
   "ログイン: 名前がなければ登録しない": {
-    "status": 422,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -172,9 +154,9 @@
     }
   },
   "ログイン: 名前が空白だけなら登録しない": {
-    "status": 422,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -182,9 +164,9 @@
     }
   },
   "ログイン: メールアドレスの形でなければ登録しない": {
-    "status": 422,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -192,9 +174,9 @@
     }
   },
   "ログイン: Googleでメールアドレスが未確認なら断る": {
-    "status": 401,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -202,9 +184,9 @@
     }
   },
   "ログイン: 別のアプリ向けのIDトークンは断る": {
-    "status": 401,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },
@@ -212,9 +194,9 @@
     }
   },
   "ログイン: IDトークンがなければ断る": {
-    "status": 401,
+    "status": 303,
     "body": {
-      "error": "ログインに失敗しました"
+      "location": "/login?failed"
     },
     "added": {
     },

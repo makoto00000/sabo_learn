@@ -3,56 +3,46 @@ import { getCookie } from "hono/cookie";
 import { Invalid, KeysUnavailable, verifyIdToken } from "./google";
 import { giveCookie, startSession } from "./session";
 
-type User = { id: number; name: string; email: string; birthday: string | null; coin: number };
+type User = { id: number };
 type NewUser = { uid: string; name: string; email: string };
 
 const EMAIL = /^[\w+\-.]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]+$/i;
 const FAILED = "/login?failed";
 
-// For the server of Next.js, which puts the token in a cookie itself
-export async function login(c: Context<{ Bindings: Env }>) {
-  const body: unknown = await c.req.json().catch(() => null);
-  const result = await logIn(c.env, (body as { id_token?: unknown } | null)?.id_token);
-  if ("status" in result) return c.json({ error: "ログインに失敗しました" }, result.status);
-
-  const { name, email, birthday, coin } = result.user;
-  return c.json({ user: { name, email, birthday, coin, token: result.token } });
-}
-
 // Where Google moves the browser after a login. It sends the ID token as a form, so the answer is a page to go to.
 // https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
-export async function loginFromGoogle(c: Context<{ Bindings: Env }>) {
+export async function login(c: Context<{ Bindings: Env }>) {
   const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
   // The script of Google puts the same word in a cookie and in the form. Another site cannot read or write our cookie.
   const word = getCookie(c, "g_csrf_token");
   if (!word || form.g_csrf_token !== word) return c.redirect(FAILED, 303);
 
-  const result = await logIn(c.env, form.credential);
-  if ("status" in result) return c.redirect(FAILED, 303);
-  giveCookie(c, result.token);
+  const token = await logIn(c.env, form.credential);
+  if (!token) return c.redirect(FAILED, 303);
+  giveCookie(c, token);
   return c.redirect("/", 303);
 }
 
-async function logIn(env: Env, idToken: unknown): Promise<{ user: User; token: string } | { status: 401 | 422 | 503 }> {
-  const failed = (status: 401 | 422 | 503, reason: string) => {
+// The token of a new session, or null
+async function logIn(env: Env, idToken: unknown): Promise<string | null> {
+  const failed = (reason: string) => {
     console.warn(`Google login failed: ${reason}`);
-    return { status };
+    return null;
   };
 
   try {
     const claims = await verifyIdToken(idToken, env.GOOGLE_CLIENT_ID);
     const user = (await find(env.DB, claims.sub)) ?? (await register(env.DB, claims.sub, claims.name, claims.email));
-    if (!user) return failed(422, "cannot register");
-    return { user, token: await startSession(env.DB, user.id) };
+    if (!user) return failed("cannot register");
+    return await startSession(env.DB, user.id);
   } catch (error) {
-    if (error instanceof Invalid) return failed(401, error.message);
-    if (error instanceof KeysUnavailable) return failed(503, error.message);
+    if (error instanceof Invalid || error instanceof KeysUnavailable) return failed(error.message);
     throw error;
   }
 }
 
 const find = (db: D1Database, uid: string) =>
-  db.prepare("SELECT id, name, email, birthday, coin FROM users WHERE provider = 'google' AND uid = ?").bind(uid).first<User>();
+  db.prepare("SELECT id FROM users WHERE provider = 'google' AND uid = ?").bind(uid).first<User>();
 
 // null when the name or the address cannot be used
 export async function register(db: D1Database, uid: string, name: unknown, email: unknown): Promise<User | null> {

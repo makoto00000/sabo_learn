@@ -6,7 +6,6 @@
 |---|---|
 | `POST /api/v1/session` | Googleのログイン画面から戻ってきた人をログインさせ、Cookieにトークンを入れる。初めての人は登録する |
 | `DELETE /api/v1/session` | ログアウトする |
-| `POST /auth/google/callback` | Next.js版の画面のためのログイン。トークンを返す。公開したWorkerには届かない |
 | `GET /api/v1/user` | 自分の情報を返す |
 | `PUT /api/v1/user/isNewUser` | 初回のガイドを見終えたことにする |
 | `PUT /api/v1/user/coin` | コインを足す |
@@ -21,7 +20,7 @@
 
 ## Railsのときと同じ動きか確かめる
 
-`contract/requests.json` に、最初のデータと送るリクエストを書いてある。`contract/expected.json` は、それをRailsに送ったときの応答と、データベースの変化の記録。`api/test/contract.test.ts` が、同じリクエストをこのAPIに送り、記録と同じになるかを確かめる。
+`contract/requests.json` に、最初のデータと送るリクエストを書いてある。`contract/expected.json` は、それをRailsに送ったときの応答と、データベースの変化の記録。ただし、ログインの応答だけは今のAPIのものに書き換えてある。Railsはトークンを返し、今のAPIは画面を移すため。`api/test/contract.test.ts` が、同じリクエストをこのAPIに送り、記録と同じになるかを確かめる。
 
 動きをわざと変えるときは、`expected.json` の該当する部分も同じPRで直す。
 

@@ -1,5 +1,7 @@
+import { env } from "cloudflare:workers";
 import { exportJWK, generateKeyPair, type JWTHeaderParameters, SignJWT } from "jose";
 import { vi } from "vitest";
+import app from "../src/index";
 
 const google = await generateKeyPair("RS256", { extractable: true });
 export const stranger = await generateKeyPair("RS256", { extractable: true });
@@ -20,3 +22,11 @@ export function idToken(claims: Record<string, unknown>, key: CryptoKey = google
   const all = { iss: "https://accounts.google.com", aud: "our-client-id", exp, email_verified: true, ...claims };
   return new SignJWT(JSON.parse(JSON.stringify(all))).setProtectedHeader({ alg: "RS256", kid: "google-key", ...header }).sign(key);
 }
+
+// What the browser sends when the page of Google moves it back to us
+export const fromGoogle = (form: Record<string, string>, { bindings = env, api = app, cookie = "g_csrf_token=word" } = {}) =>
+  api.request("/api/v1/session", {
+    method: "POST",
+    headers: { "sec-fetch-site": "cross-site", origin: "https://accounts.google.com", "content-type": "application/x-www-form-urlencoded", cookie },
+    body: new URLSearchParams(form).toString(),
+  }, bindings);
