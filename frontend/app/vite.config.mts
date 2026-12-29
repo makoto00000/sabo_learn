@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // What the screens read from the environment starts with VITE_. None of it is a secret: everyone who opens the page can read it.
+// This file is .mts because package.json must not say "type": "module": react-countup would then be imported as an object, not a component.
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "@": fileURLToPath(new URL("src", import.meta.url)) } },
