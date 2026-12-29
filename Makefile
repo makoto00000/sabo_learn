@@ -11,7 +11,7 @@ setup: .env up ## 環境を作って起動する。最初はこれだけでよ�
 up: check ## 起動し、使えるようになるまで待つ
 	@echo "起動しています。初回は数分かかります"
 	@docker compose up --build --detach --wait --wait-timeout 900 $(SERVICES) || { docker compose logs --tail 30 $(SERVICES); exit 1; }
-	@echo "使えます: https://localhost:4000 （証明書の警告は、手元用なので進んでよい）"
+	@echo "使えます: http://localhost:4000 （Google Chromeで開く）"
 
 down: ## 止める。データは残る
 	@docker compose down

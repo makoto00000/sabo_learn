@@ -4,7 +4,7 @@ import contentStyles from "@/app/components/signup/SignupContent.module.scss";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { signIn } from "next-auth/react";
+import GoogleButton from "@/app/components/login/GoogleButton";
 import Footer from "../components/layouts/footer/Footer";
 import Loading from "../components/elements/loading/Loading";
 
@@ -28,25 +28,7 @@ export default function Login() {
             <div className={contentStyles.container}>
               <h1 className={contentStyles.head}>SaboLearnにログイン</h1>
               <div className={contentStyles.formContent}>
-                <button
-                  className={contentStyles.googleButton}
-                  onClick={() =>
-                    signIn(
-                      "google",
-                      { callbackUrl: `${process.env.NEXT_PUBLIC_ROOT_URL}` },
-                      { prompt: "login" }
-                    )
-                  }
-                >
-                  <Image
-                    className={contentStyles.googleLogo}
-                    src="/google.png"
-                    width={20}
-                    height={20}
-                    alt="google_logo"
-                  ></Image>
-                  Googleで続行
-                </button>
+                <GoogleButton />
               </div>
             </div>
           </div>

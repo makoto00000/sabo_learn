@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "wrangler d1 migrations apply sabo-learn --local && wrangler dev",
-    "dev:e2e": "wrangler d1 migrations apply sabo-learn --local && wrangler dev test/e2e-server.ts",
+    "dev:e2e": "wrangler d1 migrations apply sabo-learn --local && wrangler dev test/e2e-server.ts --var GOOGLE_CLIENT_ID:e2e",
     "build": "wrangler deploy --dry-run --outdir dist && node build.mjs",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",

@@ -5,14 +5,14 @@ test("ログイン: ログインせずに部屋を開くと、ログイン画面
   for (const room of ["/soloroom", "/multiroom"]) {
     await page.goto(room);
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByText("Googleで続行")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "SaboLearnにログイン" })).toBeVisible();
   }
 });
 
 test("ログイン: 新規登録の画面を開くと、ログイン画面に移る", async ({ page }) => {
   await page.goto("/signup");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByText("Googleで続行")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "SaboLearnにログイン" })).toBeVisible();
 });
 
 // The browser of these tests is Chromium, which does not call itself Google Chrome.

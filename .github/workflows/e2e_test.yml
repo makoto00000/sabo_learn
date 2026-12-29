@@ -1,6 +1,7 @@
 name: E2E Test
 
-# Runs the main screens in a real browser against a built Next.js and the API (api/) on this machine.
+# Runs the main screens in a real browser against the built screens and the API (api/) on this machine.
+# The same tests run on Next.js and on Vite, until Next.js is removed.
 # The auto-merge verdict waits for this run, so keep it well under 5 minutes.
 
 on:
@@ -22,7 +23,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        front: [ next, vite ]
     env:
+      E2E_FRONT: ${{ matrix.front }}
       NEXT_TELEMETRY_DISABLED: "1"
       WRANGLER_SEND_METRICS: "false"
 
@@ -51,7 +57,19 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      - name: Build and start Next.js
+      - name: Build and start the screens (Vite)
+        if: matrix.front == 'vite'
+        working-directory: frontend/app
+        env:
+          NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3001
+          NEXT_PUBLIC_GA_ID: G-DUMMY
+          GOOGLE_CLIENT_ID: e2e
+        run: |
+          npx vite build
+          nohup npx vite preview > front.log 2>&1 &
+
+      - name: Build and start the screens (Next.js)
+        if: matrix.front == 'next'
         working-directory: frontend/app
         env:
           API_URL: http://localhost:8787
@@ -62,8 +80,11 @@ jobs:
           NEXTAUTH_URL: http://localhost:4000
           NEXTAUTH_SECRET: e2e
         run: |
-          npm run build
-          nohup npx next start -p 4000 > next.log 2>&1 &
+          npx next build
+          nohup npx next start -p 4000 > front.log 2>&1 &
+
+      - name: Wait for the API and the screens
+        run: |
           timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:8787/api/v1/musics; do sleep 1; done'
           timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:4000/lp; do sleep 1; done'
 
@@ -77,13 +98,13 @@ jobs:
         if: failure()
         run: |
           tail -n 100 api/api.log || true
-          tail -n 100 frontend/app/next.log || true
+          tail -n 100 frontend/app/front.log || true
 
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.front }}
           path: |
             frontend/app/playwright-report
             frontend/app/test-results

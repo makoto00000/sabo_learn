@@ -2,9 +2,9 @@
 import Image from "next/image";
 import styles from "./UserInfo.module.scss";
 import { useState, useRef, useEffect } from "react";
-import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { User } from "@/app/types/User";
+import { logOut } from "@/app/utils/logOut";
 
 export default function UserInfo({
   name,
@@ -36,11 +36,7 @@ export default function UserInfo({
 
   const handleSignOut = async () => {
     try {
-      const response = await fetch("/api/logout", { method: "POST" });
-      if (response.status === 200) {
-        await signOut({ redirect: false });
-        router.replace("/login");
-      }
+      if (await logOut()) router.replace("/login");
     } catch (error) {
       console.log(error);
     }

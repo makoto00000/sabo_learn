@@ -27,9 +27,14 @@ make setup
 
 1. 1回目は `.env` ができて止まる。足りない値の名前が出るので、`.env` に書く
 2. もう一度 `make setup` を動かす。画面、API、通話の接続サーバーが起動し、音楽と壁紙のデータが入る
-3. `使えます` と出たら https://localhost:4000 を開き、Googleでログインする
+3. `使えます` と出たら、Google Chromeで http://localhost:4000 を開き、Googleでログインする
 
-`.env` に書く2つの値は、[Google Cloudの画面](https://console.cloud.google.com/auth/clients)で「ウェブ アプリケーション」のクライアントを作ると表示される。リダイレクトURIには `https://localhost:4000/api/auth/callback/google` を登録する。
+`.env` に書く値は、[Google Cloudの画面](https://console.cloud.google.com/auth/clients)で「ウェブ アプリケーション」のクライアントを作ると表示される。クライアントには、次のアドレスを登録する。
+
+| 欄 | アドレス |
+|---|---|
+| 承認済みのJavaScript生成元 | `http://localhost` と `http://localhost:4000` |
+| 承認済みのリダイレクトURI | `http://localhost:4000/api/v1/session` |
 
 | コマンド | すること |
 |---|---|
@@ -40,7 +45,7 @@ make setup
 ## 使用技術
 
 - API: TypeScript（Hono）、Cloudflare Workers、D1
-- Frontend: Next.js ( eslint / prettier )
+- Frontend: React、Vite、TanStack Router ( eslint )
 - Socket Server: Node.js, socket.io
 - Infra: Cloudflare ( Terraform ), Docker & docker-compose
 
@@ -53,7 +58,9 @@ make setup
 
 詳しくは [api/README.md](api/README.md)。
 
-### Frontend (Next.js)
+### Frontend (React)
+
+Next.jsからViteへ移している途中。画面の部品は `frontend/app/src/app/` の1つだけで、Next.jsの機能を使うところは、Viteでは `frontend/app/src/vite/` のファイルに替わる。手元の起動はViteを使い、CIは両方を確かめる。
 
 主要ライブラリ
 
