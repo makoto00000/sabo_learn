@@ -75,11 +75,11 @@ class IssuePlanTest < Minitest::Test
 
   def test_files_that_decide_pass_or_fail_are_off_limits
     %w[.github/workflows/x.yml CLAUDE.md frontend/app/CLAUDE.md frontend/app/package.json frontend/app/package-lock.json frontend/app/.eslintrc.json
-       frontend/app/jest.config.js frontend/app/jest.setup.js frontend/app/tsconfig.json frontend/app/playwright.config.ts
-       api/package.json api/tsconfig.json api/vitest.config.ts api/wrangler.jsonc api/build.mjs api/migrations/0003_x.sql api/test/built.test.mjs ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
+       frontend/app/vite.config.ts frontend/app/eslint.config.mjs frontend/app/__tests__/setup.ts frontend/app/__tests__/render.tsx frontend/app/tsconfig.json frontend/app/playwright.config.ts
+       api/package.json api/tsconfig.json api/vitest.config.ts api/wrangler.jsonc api/wrangler.e2e.jsonc api/test/e2e-server.ts api/build.mjs api/migrations/0003_x.sql api/test/built.test.mjs ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
       refute_empty IssuePlan.stops(plan("files" => [f])), f
     end
-    %w[frontend/app/src/app/login/page.tsx api/src/shop.ts api/test/shop.test.ts].each do |f|
+    %w[frontend/app/src/app/login/page.tsx frontend/app/__tests__/lp/page.test.tsx api/src/shop.ts api/test/shop.test.ts].each do |f|
       assert_empty IssuePlan.stops(plan("files" => [f])), f
     end
   end
@@ -114,7 +114,7 @@ class IssuePlanTest < Minitest::Test
   end
 
   def test_nothing_is_shown_when_the_plan_changes_how_login_is_checked
-    %w[frontend/app/src/app/api/auth/[...nextauth]/route.ts frontend/app/src/app/utils/Cookie.ts socket-server/server.js
+    %w[frontend/app/src/app/components/login/GoogleButton.tsx socket-server/server.js
        api/src/index.ts api/src/login.ts api/src/user.ts api/src/session.ts api/src/google.ts].each do |f|
       assert_hidden("files" => ["frontend/app/a.tsx", f])
     end

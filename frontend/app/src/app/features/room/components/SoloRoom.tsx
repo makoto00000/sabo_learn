@@ -1,7 +1,5 @@
-"use client";
-
 import styles from "./SoloRoom.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import MyVideo from "./MyVideo";
 import Score from "./Score";
 import { useVideo } from "@/app/features/room/hooks/useVideo";

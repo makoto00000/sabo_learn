@@ -1,11 +1,11 @@
 import styles from "@/app/features/home/components/homeContent/setting/wallpaper/SelectWallpaper.module.scss";
 import { Wallpaper } from "@/app/types/User";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import SettingConfirmModal from "../SettingConfirmModal";
 import { useState } from "react";
 import { useLoading } from "@/app/components/elements/loading/useLoading";
 import { registerWallpaper } from "@/app/utils/Actions";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@tanstack/react-router";
 import Loading from "@/app/components/elements/loading/Loading";
 
 export default function SelectWallpaper({
@@ -54,7 +54,7 @@ export default function SelectWallpaper({
       if (room !== null) {
         const data = await registerWallpaper(room, wallpaperId);
         handleIsLoading(false);
-        router.refresh();
+        router.invalidate();
       }
     } catch (error) {
       handleIsLoading(false);

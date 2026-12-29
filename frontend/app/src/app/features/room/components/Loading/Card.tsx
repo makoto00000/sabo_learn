@@ -1,5 +1,5 @@
 import styles from "@/app/features/room/components/Loading/Card.module.scss"
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 
 export default function Card({...card}:{
   id: number;

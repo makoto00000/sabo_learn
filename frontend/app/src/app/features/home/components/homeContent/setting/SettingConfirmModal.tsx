@@ -1,5 +1,5 @@
 import styles from "@/app/features/home/components/homeContent/shop/BuyConfirmModal.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { Wallpaper } from "@/app/types/User";
 
 export default function SettingConfirmModal({

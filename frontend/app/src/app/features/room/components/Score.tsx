@@ -1,8 +1,6 @@
-"use client";
-
 import { LegacyRef, useEffect, useRef } from "react";
 import styles from "./Score.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { getTimeStringFromSeconds } from "@/app/utils/Format";
 
 type ScoreProps = {

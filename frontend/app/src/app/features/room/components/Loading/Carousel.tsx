@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState } from "react";
 import styles from "./Carousel.module.scss";
 import Card from "./Card";

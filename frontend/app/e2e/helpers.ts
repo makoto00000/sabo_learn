@@ -1,14 +1,12 @@
 import { APIRequestContext, BrowserContext, expect, Page } from "@playwright/test";
 
-const API_URL = process.env.E2E_API_URL ?? "http://localhost:8787";
-
 export type TestUser = { name: string; token: string };
 
 // The only login on the screen is Google, which a test cannot use. So each test asks the API for its own
 // new user (api/test/e2e-server.ts) and carries the token in the app's cookie.
 export async function newUser(request: APIRequestContext, coin = 0): Promise<TestUser> {
   const name = `e2e${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const res = await request.post(`${API_URL}/e2e/users`, { data: { name, coin } });
+  const res = await request.post("/e2e/users", { data: { name, coin } });
   expect(res.status(), await res.text()).toBe(201);
   return { name, token: (await res.json()).token };
 }

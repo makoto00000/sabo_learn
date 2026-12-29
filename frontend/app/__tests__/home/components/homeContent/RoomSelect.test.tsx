@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderPage } from "../../../render";
 import RoomSelect from '@/app/features/home/components/homeContent/roomSelect/RoomSelect';
 
 describe('RoomSelect', () => {
-  it('renders Solo Room and Multi Room correctly', () => {
-    render(<RoomSelect />);
+  it('renders Solo Room and Multi Room correctly', async () => {
+    await renderPage(<RoomSelect />);
     
     // Solo Room
     const soloImage = screen.getByAltText('solo');

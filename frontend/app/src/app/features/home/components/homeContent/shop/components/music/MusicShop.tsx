@@ -1,5 +1,5 @@
 import React from "react";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { Music } from "@/app/types/User";
 import { Wallpaper } from "@/app/types/User";
 import Loading from "@/app/components/elements/loading/Loading";

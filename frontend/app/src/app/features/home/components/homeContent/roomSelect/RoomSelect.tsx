@@ -1,13 +1,13 @@
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 import styles from "./RoomSelect.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 
 export default function RoomSelect() {
 
   return (
     <div className={styles.selectContainer}>
       <div className={styles.solo} id={"solo"}>
-        <Link href="/soloroom">
+        <Link to="/soloroom">
           <Image
             className={styles.soloImage}
             src="/solo.png"
@@ -27,7 +27,7 @@ export default function RoomSelect() {
         </Link>
       </div>
       <div className={styles.multi} id={"multi"}>
-        <Link href="/multiroom">
+        <Link to="/multiroom">
           <Image
             className={styles.multiImage}
             src="/multi.png"

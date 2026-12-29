@@ -1,8 +1,8 @@
 import styles from "@/app/features/home/components/homeContent/shop/BuyConfirmModal.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { buyMusic, buyWallpaper } from "@/app/utils/Actions";
 import { Wallpaper, Music } from "@/app/types/User";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@tanstack/react-router";
 import { useLoading } from "@/app/components/elements/loading/useLoading";
 import Loading from "@/app/components/elements/loading/Loading";
 
@@ -39,7 +39,7 @@ export default function BuyConfirmModal({
       } else {
         throw new Error("invalid item type");
       }
-      router.refresh();
+      router.invalidate();
       closeModal();
     } catch (error) {
       handleIsLoading(false);

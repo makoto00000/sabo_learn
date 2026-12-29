@@ -17,8 +17,8 @@ import styles from "@/app/features/home/components/homeContent/setting/music/pla
 import { registerPlaylist } from "@/app/utils/Actions";
 import { useLoading } from "@/app/components/elements/loading/useLoading";
 import Loading from "@/app/components/elements/loading/Loading";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { useRouter } from "@tanstack/react-router";
+import Image from "@/app/components/elements/Image";
 
 export default function MusicList({
   notSetMusics,
@@ -203,7 +203,7 @@ export default function MusicList({
       handleIsLoading(false);
       setInitialPlaylistIds(columns[1].musics.map((music) => music.id));
       setIsChangePlaylist(false);
-      router.refresh();
+      router.invalidate();
     } catch (error) {
       handleIsLoading(false);
       console.log(error);

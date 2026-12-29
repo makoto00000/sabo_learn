@@ -1,7 +1,5 @@
-"use client";
-
 import styles from "@/app/features/room/components/MusicPlayer.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { useWindowSize } from "../hooks/useWindowSize";
 import { Music } from "@/app/types/User";

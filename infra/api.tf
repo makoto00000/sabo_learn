@@ -51,7 +51,7 @@ resource "cloudflare_worker_version" "api" {
     content_file = "${local.api_source}/dist/index.js"
   }]
 
-  # npx vite build. Only /api/* runs the Worker: the files are free and have no limit of requests.
+  # npm run build in frontend/app. Only /api/* runs the Worker: the files are free and have no limit of requests.
   # An address that is not a file gets index.html, and the screen for it is chosen in the browser.
   # So a file that a deploy removed gets index.html too. Do not have browsers keep /assets/ for long: they would keep that.
   assets = {

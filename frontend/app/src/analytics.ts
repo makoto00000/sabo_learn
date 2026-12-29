@@ -1,6 +1,6 @@
 // The tag of Google Analytics. Without an id, nothing is loaded.
 export function startAnalytics() {
-  const id = process.env.NEXT_PUBLIC_GA_ID;
+  const id = import.meta.env.VITE_GA_ID;
   if (!id) return;
   const layer: unknown[] = ((window as unknown as { dataLayer?: unknown[] }).dataLayer = []);
   // The tag reads the arguments object itself; an array does not work.

@@ -1,5 +1,3 @@
-"use client";
-
 import styles from "./HomeContent.module.scss";
 import UserInfo from "@/app/features/home/components/userInfo/UserInfo";
 import RoomSelect from "./roomSelect/RoomSelect";

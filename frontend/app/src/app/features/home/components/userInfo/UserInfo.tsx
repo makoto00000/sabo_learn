@@ -1,8 +1,7 @@
-"use client";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import styles from "./UserInfo.module.scss";
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigate } from "@tanstack/react-router";
 import { User } from "@/app/types/User";
 import { logOut } from "@/app/utils/logOut";
 
@@ -13,7 +12,7 @@ export default function UserInfo({
   name: User["name"];
   coin: User["coin"];
 }) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const caretRef = useRef<HTMLImageElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -36,7 +35,7 @@ export default function UserInfo({
 
   const handleSignOut = async () => {
     try {
-      if (await logOut()) router.replace("/login");
+      if (await logOut()) await navigate({ to: "/login", replace: true });
     } catch (error) {
       console.log(error);
     }

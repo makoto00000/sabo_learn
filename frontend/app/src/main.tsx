@@ -3,14 +3,23 @@ import "ress";
 import * as Sentry from "@sentry/react";
 import { RouterProvider } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
-import { sentryOptions } from "@/sentry.options";
 import { startAnalytics } from "./analytics";
 import { router } from "./router";
 
-if (process.env.NODE_ENV === "production") {
-  // The same as src/instrumentation-client.ts
+if (import.meta.env.PROD) {
   Sentry.init({
-    ...sentryOptions,
+    dsn: "https://62bbdcc04a5aa812486b384c46998b2d@o4506750619090944.ingest.us.sentry.io/4507123759448064",
+    tracesSampleRate: 1,
+    // Without this, Sentry 11 also sends cookies, headers and bodies.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      databaseQueryData: false,
+      stackFrameVariables: false,
+    },
     replaysOnErrorSampleRate: 1.0,
     replaysSessionSampleRate: 0.1,
     integrations: [

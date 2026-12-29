@@ -140,17 +140,13 @@ jobs:
         id: checks
         env:
           KIND: ${{ fromJSON(inputs.plan).kind }}
-          NEXT_PUBLIC_API_URL: http://localhost:3000
-          NEXT_PUBLIC_ROOT_URL: http://localhost:3000
-          NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3000
-          NEXT_PUBLIC_GA_ID: G-DUMMY
         run: |
           source .github/harness/run_checks.sh "$RUNNER_TEMP/in/change.patch" frontend/app
           check eslint npm run lint
-          check jest npm run test
+          check vitest npm run test
           check build npm run build
           check tsc npx tsc --noEmit
-          check_tests_fail_before_the_fix npx jest
+          check_tests_fail_before_the_fix npx vitest run
           finish
 
       - uses: actions/upload-artifact@v7

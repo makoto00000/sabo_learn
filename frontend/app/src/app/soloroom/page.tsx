@@ -1,14 +1,12 @@
-// "use client";
+import Room from "@/app/features/room/components/SoloRoom";
+import { getRouteApi } from "@tanstack/react-router";
 
-import SoloRoom from "@/app/features/room/components/SoloRoom";
-import { getCurrentUser } from "../utils/UserAPI";
+const route = getRouteApi("/soloroom");
 
-export default async function Room() {
-  const currentUser = await getCurrentUser();
-
+export default function SoloRoom() {
   return (
     <main className="main">
-      {currentUser && <SoloRoom currentUser={currentUser} />}
+      <Room currentUser={route.useLoaderData()} />
     </main>
   );
 }

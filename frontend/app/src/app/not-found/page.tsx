@@ -1,5 +1,5 @@
 import styles from "@/app/unsupported/unsupported.module.scss";
-import Link from "./Link";
+import { Link } from "@tanstack/react-router";
 
 export default function NotFound() {
   return (
@@ -7,7 +7,7 @@ export default function NotFound() {
       <div className={`${styles.content} content`}>
         <h1 className={styles.title}>404</h1>
         <p className={styles.text}>ページが見つかりません。</p>
-        <Link className={styles.link} href="/">戻る</Link>
+        <Link className={styles.link} to="/">戻る</Link>
       </div>
     </div>
   );

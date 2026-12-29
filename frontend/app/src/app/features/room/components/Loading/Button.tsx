@@ -1,5 +1,5 @@
 import styles from "@/app/features/room/components/Loading/Button.module.scss";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 
 export default function Button({ handleClose }: { handleClose: () => void }) {
   return (

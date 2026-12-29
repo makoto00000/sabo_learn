@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import styles from "@/app/features/home/components/homeContent/setting/wallpaper/WallpaperSetting.module.scss";
 import { Wallpaper } from "@/app/types/User";
 import SelectWallpaper from "./SelectWallpaper";

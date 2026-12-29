@@ -37,7 +37,7 @@
 
 APIだけを動かすときは、Node.js 22以上を使い、`api` で `npm ci` と `npm run dev` を実行する。ログインも試すなら、`api/.dev.vars` に `GOOGLE_CLIENT_ID=（GoogleのクライアントID）` を書く。データは `api/.wrangler/` に残る。
 
-ブラウザのテスト（`frontend/app/e2e/`）は、`npm run dev:app` で動かしたWorkerを使う。公開するものと同じく、APIと、`frontend/app` で `npx vite build` して作った画面が1つに入る。Next.js版を試すときは、APIだけの `npm run dev:e2e` を使う。どちらも、テスト用のユーザーを作る入口（`test/e2e-server.ts`）が加わるだけで、それは公開するAPIには入らない。
+ブラウザのテスト（`frontend/app/e2e/`）は、`frontend/app` で `npm run build` を実行してから、`api` で `npm run dev:e2e` を実行して動かしたWorkerを使う。公開するものと同じく、画面とAPIが1つに入る。違うのは、テスト用のユーザーを作る入口（`test/e2e-server.ts`）が加わることだけ。
 
 テストは `npm test`、型の確認は `npm run typecheck`。
 

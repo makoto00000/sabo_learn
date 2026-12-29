@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // For the browser tests: the API and the screens (npx vite build in frontend/app) in one Worker, as infra/api.tf makes it.
+  // For the browser tests: the API and the screens (npm run build in frontend/app) in one Worker, as infra/api.tf makes it.
   "name": "sabo-learn-e2e",
   "main": "test/e2e-server.ts",
   "compatibility_date": "2026-12-01",

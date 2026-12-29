@@ -1,5 +1,4 @@
-"use client";
-import Image from "next/image";
+import Image from "@/app/components/elements/Image";
 import { useState } from "react";
 import styles from "@/app/lp/lp.module.scss";
 

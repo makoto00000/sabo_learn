@@ -6,7 +6,7 @@ import {
   MotionDetection,
 } from "@/app/features/room/utils/MotionDetection";
 import { useScoreTimer } from "./useScoreTimer";
-import { useRouter } from "next/navigation";
+import { useNavigate } from "@tanstack/react-router";
 
 export function useVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -26,7 +26,7 @@ export function useVideo() {
 
   const [isPlayVideo, setIsPlayVideo] = useState<boolean | null>(null);
 
-  const router = useRouter();
+  const navigate = useNavigate();
 
   // onMove onStop の中でisConnectingを反映させるため、stateとrefを組み合わせる
   const handleIsConnecting = useCallback((isConnecting: boolean) => {
@@ -106,7 +106,7 @@ export function useVideo() {
                   "カメラが有効になっていません。\nブラウザの設定からカメラの使用を許可してください。"
                 );
                 setIsPlayVideo(false);
-                router.push("/");
+                navigate({ to: "/" });
               }
             };
           })
@@ -115,7 +115,7 @@ export function useVideo() {
               "カメラが有効になっていません。\nブラウザの設定からカメラの使用を許可してください。"
             );
             setIsPlayVideo(false);
-            router.push("/");
+            navigate({ to: "/" });
           });
       }
     }

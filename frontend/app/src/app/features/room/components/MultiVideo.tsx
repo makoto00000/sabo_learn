@@ -1,5 +1,3 @@
-"use client";
-
 import { RefObject, useRef } from "react";
 import styles from "./MyVideo.module.scss";
 import React from "react";
