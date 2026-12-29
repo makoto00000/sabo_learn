@@ -8,14 +8,15 @@ Cloudflareで動かすものは、すべてTerraform（`main.tf` と `api.tf`）
 | データベースの中の表 | `error-receiver/migrations/`、`api/migrations/`。表を扱うリソースがないので、`terraform apply` の中からWranglerを呼ぶ |
 | Workerの設定、コード、公開 | `infra/main.tf` と `error-receiver/src/`、`infra/api.tf` と `api/src/` |
 
-`terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出して止まり、人が承認すると反映する。
+`terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出し、続けて反映する。
 
 ## 変えるとき
 
-1. 上のファイルをPRで変え、`develop` にマージする
-2. 「Cloudflare Deploy」の実行結果で予定を見て、承認する
+上のファイルをPRで変え、`develop` にマージすると、そのまま反映される。何を変えたかは「Cloudflare Deploy」の実行結果に出る。
 
-データベースが消える変更は、承認の前に失敗する。消せるのは、下の `down` だけ。
+データベースが消える変更は、反映の前に失敗する。消せるのは、下の `down` だけ。
+
+反映の前に人の承認を挟みたいとき（人が使い始めたときなど）は、GitHubの画面の Settings → Environments → `cloudflare` で「Required reviewers」に承認する人を足す。`setup.sh up` をもう一度動かすと、この設定は外れる。
 
 `terraform_data` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。
 
@@ -27,7 +28,7 @@ Cloudflareで動かすものは、すべてTerraform（`main.tf` と `api.tf`）
 gh workflow run cloudflare_deploy.yml -f measure=true
 ```
 
-承認すると始まり、結果は実行結果のページに出る。測るために作ったユーザーは、終わると消える。
+結果は実行結果のページに出る。測るために作ったユーザーは、終わると消える。
 
 ## まとめて作る
 
@@ -44,7 +45,7 @@ infra/setup.sh up
 
 1. ブラウザが開くので、Cloudflareの操作を許可する
 2. Terraformを動かすための準備が済み、`terraform apply` が始まる
-3. 表示されたページで予定を見て承認する。`完了` と出れば終わり
+3. `完了` と出れば終わり
 
 途中で止まったら、出ている理由を直して、もう一度動かす。すでにあるものは使い、トークンと鍵は新しいものに替える。
 
@@ -57,7 +58,7 @@ infra/setup.sh down
 ```
 
 1. 確認で `delete` と入力する。ここまでは何も消えない
-2. `terraform destroy` の予定が出るので、表示されたページで承認する。Workerとデータベースが、保存したエラーやユーザーごと消える
+2. `terraform destroy` が動き、Workerとデータベースが、保存したエラーやユーザーごと消える
 3. ブラウザでCloudflareの操作を許可すると、`up` で準備したものも消える
 
 残るのは、CloudflareのアカウントとR2の契約だけ。契約もやめるときは、Cloudflareの画面で解約する。
@@ -71,7 +72,7 @@ Terraformが動く前に要るものは、Terraformでは作れない。`setup.s
 | Terraformの記録（state）を置くR2のバケット | `sabo-learn-tfstate` |
 | 予定を出すトークン（読み取りだけ） | `sabo-learn-plan`：D1、Workers R2 Storage、Workers ScriptsのRead |
 | 反映するトークン | `sabo-learn-deploy`：同じ3つのWrite |
-| environment | `cloudflare-plan`、`cloudflare`（承認が要る）。どちらも `develop` だけで使える |
+| environment | `cloudflare-plan`、`cloudflare`。どちらも `develop` だけで使える |
 | environmentのsecrets | `CLOUDFLARE_READ_TOKEN`、`CLOUDFLARE_API_TOKEN` |
 | Repository secrets | `CLOUDFLARE_ACCOUNT_ID`、`ERROR_RECEIVER_READ_KEY`、`ERROR_RECEIVER_URL` |
 | Repository variables | `ERROR_RECEIVER_READ_KEY_SHA256`、`CLOUDFLARE_DEPLOY` |

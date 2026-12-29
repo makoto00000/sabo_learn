@@ -62,10 +62,9 @@ make_token() {
     --expires-on "$(node -p 'new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 19) + "Z"')" | jq -er .value
 }
 
-# Only develop can use the environment $1. $2 is the list of people who approve.
+# Only develop can use the environment $1, and nobody has to approve it.
 make_environment() {
-  jq -n --argjson reviewers "$2" \
-    '{reviewers: $reviewers, deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+  echo '{"reviewers": [], "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' |
     gh api --method PUT "repos/$REPO/environments/$1" --input - > /dev/null
   local branches
   branches=$(gh api "repos/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[].name')
@@ -80,7 +79,7 @@ set_secret() { gh secret set "$1" --repo "$REPO" "${@:2}" > /dev/null; }
 no_deploy_running() {
   local running
   running=$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --limit 20 --json status,url --jq '.[] | select(.status != "completed").url')
-  [ -z "$running" ] || stop "終わっていないデプロイがある。承認するか取り消してから、もう一度動かす: $running"
+  [ -z "$running" ] || stop "終わっていないデプロイがある。終わるのを待つか、取り消してから、もう一度動かす: $running"
 }
 
 # Has Terraform make everything, or destroy it with "-f destroy=true", and waits for it.
@@ -94,7 +93,7 @@ run_terraform() {
     sleep "${WAIT:-3}"
   done
   [ -n "$run" ] || stop "Terraformの実行が始まらない。GitHubのActionsを確かめる"
-  say "Terraformの実行を始めた。予定を見て承認する: https://github.com/$REPO/actions/runs/$run"
+  say "Terraformの実行を始めた: https://github.com/$REPO/actions/runs/$run"
   gh run watch "$run" --repo "$REPO" --interval 10 --exit-status > /dev/null ||
     stop "Terraformの実行が終わらなかった。上のページで理由を確かめ、直したら、もう一度動かす"
 }
@@ -113,12 +112,10 @@ up() {
   fi
   say "バケットを用意した"
 
-  # Before the token that can make changes: without the reviewer, it could be used with no approval.
-  make_environment cloudflare-plan '[]'
-  make_environment cloudflare "$(gh api user --jq '[{type: "User", id: .id}]')"
-  [ "$(gh api "repos/$REPO/environments/cloudflare" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')" = 1 ] ||
-    stop "GitHubのenvironmentに、承認する人を設定できなかった"
-  say "GitHubに、承認の仕組みを用意した"
+  # Before the tokens: without this, every branch could use them.
+  make_environment cloudflare-plan
+  make_environment cloudflare
+  say "GitHubに、トークンの置き場所を用意した"
 
   local old read_token write_token read_key subdomain
   old=$(tokens)

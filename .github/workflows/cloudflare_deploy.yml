@@ -2,7 +2,7 @@ name: Cloudflare Deploy
 
 # After a merge that touches what runs on Cloudflare:
 #   plan   shows what Terraform would change, with a token that can only read
-#   apply  waits until a person approves it, then makes the changes
+#   apply  makes the changes. infra/README.md says how to have it wait for an approval
 # Setting it up and removing it: infra/README.md. Until the variable CLOUDFLARE_DEPLOY is "true", it does nothing.
 # To run it again without a merge:   gh workflow run cloudflare_deploy.yml
 # To see how much CPU time the API uses:   gh workflow run cloudflare_deploy.yml -f measure=true
@@ -95,9 +95,9 @@ jobs:
           { echo "changes<<END_OF_CHANGES"; echo "$changes"; echo "END_OF_CHANGES"; } >> "$GITHUB_OUTPUT"
           {
             if [ -n "$DESTROY" ]; then
-              echo "**承認すると、次のものをすべて消す。保存したエラーやユーザーも消え、元に戻せない。**"
+              echo "**次のものをすべて消す。保存したエラーやユーザーも消え、元に戻せない。**"
             else
-              echo "承認すると、次の変更を反映する。"
+              echo "次の変更を反映する。"
             fi
             echo
             echo '```'
@@ -109,7 +109,7 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # This environment has a required reviewer. Its secrets are given only after the approval.
+    # Its secrets are given only to develop. Pull requests cannot read them.
     environment: cloudflare
     steps:
       - uses: actions/checkout@v7
@@ -132,20 +132,20 @@ jobs:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - name: Apply what was approved
+      - name: Apply the plan
         working-directory: infra
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          APPROVED: ${{ needs.plan.outputs.changes }}
+          PLANNED: ${{ needs.plan.outputs.changes }}
         run: |
           set -o pipefail
           source ./credentials.sh
           terraform init -input=false
           changes=$(./plan.sh "$RUNNER_TEMP/plan" ${DESTROY:+"$DESTROY"})
-          if [ "$changes" != "$APPROVED" ]; then
-            echo "::error::承認したあとに、変更の予定が変わった。もう一度動かして、予定を見直す"
+          if [ "$changes" != "$PLANNED" ]; then
+            echo "::error::予定を出したあとに、変更の内容が変わった。もう一度動かして、予定を見直す"
             exit 1
           fi
           terraform apply -input=false "$RUNNER_TEMP/plan" 2>&1 | ./hide_address.sh
