@@ -4,12 +4,13 @@ import expected from "../../contract/expected.json";
 import contract from "../../contract/requests.json";
 import app from "../src/index";
 import { startSession } from "../src/session";
-import { idToken, serveGoogleKeys } from "./google";
+import { fromGoogle, idToken, serveGoogleKeys } from "./google";
 
-// expected.json is what Rails, which this API replaced, did with the same requests.
+// expected.json is what Rails, which this API replaced, did with the same requests. Only the answers to a login are
+// different: Rails gave the token to a server, and this API moves the browser to a page.
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
-type Request = { name: string; google?: Row; method?: string; path?: string; body?: unknown; as?: number; authorization?: string };
+type Request = { name: string; google?: Row; form?: Record<string, string>; method?: string; path?: string; body?: unknown; as?: number; authorization?: string };
 
 const COMPARED: Record<string, string[]> = {
   users: ["id", "name", "email", "birthday", "coin", "provider", "uid", "solo_wallpaper_id", "multi_wallpaper_id", "is_new_user"],
@@ -37,7 +38,8 @@ beforeEach(async () => {
 });
 
 async function send(request: Request): Promise<Response> {
-  if (request.google) return fetchApp("POST", "/auth/google/callback", { id_token: await idToken(request.google) });
+  const form = request.google ? { credential: await idToken(request.google) } : request.form;
+  if (form) return fromGoogle({ ...form, g_csrf_token: "word" });
   const authorization = request.as ? `Bearer ${await startSession(env.DB, request.as)}` : request.authorization;
   return fetchApp(request.method!, request.path!, request.body, authorization);
 }
@@ -77,7 +79,6 @@ function difference(some: Tables, others: Tables, before: Tables): Tables {
 
 const normalize = (text: string) =>
   JSON.parse(text, (key, value) => {
-    if (key === "token") return "<token>";
     return typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) ? "<time>" : value;
   });
 
@@ -88,7 +89,7 @@ describe("the same as Rails", () => {
     const after = await rows();
     expect({
       status: response.status,
-      body: normalize(await response.text()),
+      body: response.status === 303 ? { location: response.headers.get("location") } : normalize(await response.text()),
       added: difference(after, before, before),
       removed: difference(before, after, before),
     }).toEqual((expected as Record<string, unknown>)[request.name]);

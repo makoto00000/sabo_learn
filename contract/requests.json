@@ -60,7 +60,7 @@
     { "name": "ログイン: メールアドレスの形でなければ登録しない", "google": { "sub": "g-new", "name": "new", "email": "new@example" } },
     { "name": "ログイン: Googleでメールアドレスが未確認なら断る", "google": { "sub": "g-hanako", "name": "hanako", "email": "hanako@example.com", "email_verified": false } },
     { "name": "ログイン: 別のアプリ向けのIDトークンは断る", "google": { "sub": "g-hanako", "name": "hanako", "email": "hanako@example.com", "aud": "other" } },
-    { "name": "ログイン: IDトークンがなければ断る", "method": "POST", "path": "/auth/google/callback", "body": { "uid": "g-hanako", "email": "hanako@example.com" } },
+    { "name": "ログイン: IDトークンがなければ断る", "form": { "uid": "g-hanako", "email": "hanako@example.com" } },
     { "name": "自分の情報: 買ったもの、設定した壁紙、並べ替えたプレイリスト", "method": "GET", "path": "/api/v1/user", "as": 101 },
     { "name": "自分の情報: プレイリストが空の人", "method": "GET", "path": "/api/v1/user", "as": 102 },
     { "name": "自分の情報: ログインしていない", "method": "GET", "path": "/api/v1/user" },

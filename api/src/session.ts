@@ -4,7 +4,6 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 export type Variables = { userId: number };
 export type App = Context<{ Bindings: Env; Variables: Variables }>;
 
-// As long as the cookie in which Next.js keeps the token (frontend/app/src/app/utils/Cookie.ts)
 const LIFETIME = 24 * 60 * 60 * 1000;
 const COOKIE = "token";
 
@@ -40,7 +39,8 @@ export async function fromOurPage(c: Context, next: Next) {
   await next();
 }
 
-// The token comes in the header from the server of Next.js, and in the cookie from the browser.
+// The token comes in the cookie from the browser, and in the header from a script such as infra/measure_api.mjs.
+// The browser never adds that header by itself, so only the cookie needs fromOurPage.
 export async function authenticate(c: App, next: Next) {
   const header = c.req.header("authorization");
   const token = header === undefined ? getCookie(c, COOKIE) : header.split(" ")[1];
