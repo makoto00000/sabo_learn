@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // For the browser tests: the API and the screens (npx vite build in frontend/app) in one Worker, as infra/api.tf makes it.
+  "name": "sabo-learn-e2e",
+  "main": "test/e2e-server.ts",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sabo-learn", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "vars": { "GOOGLE_CLIENT_ID": "e2e" },
+  "assets": {
+    "directory": "../frontend/app/dist",
+    "not_found_handling": "single-page-application",
+    // Only /api/* in infra/api.tf
+    "run_worker_first": ["/api/*", "/e2e/*"]
+  }
+}

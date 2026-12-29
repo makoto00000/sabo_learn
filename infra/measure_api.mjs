@@ -1,4 +1,4 @@
-// Asks the API that is live how much CPU time it uses, and whether the free plan (10 ms for a request) stops it.
+// Asks the app that is live how much CPU time its API uses, and whether the free plan (10 ms for a request) stops it.
 // The free plan lets requests go over for some minutes and then stops all of them, so this keeps asking for a while.
 // Run by .github/workflows/cloudflare_deploy.yml with measure=true. The output is public: it has no address in it.
 import { spawn } from "node:child_process";
@@ -78,15 +78,17 @@ function report(name, path, statuses) {
 
 const send = (path, init) => fetch(`${address}${path}`, { ...init, signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => "応答なし");
 
-const statuses = { user: [], login: [] };
+const statuses = { user: [], login: [], screen: [] };
 const tail = watch();
 try {
   await addUser();
-  const body = GOOGLE_CLIENT_ID && JSON.stringify({ id_token: await fakeIdToken() });
+  // The form that Google sends (api/src/login.ts)
+  const body = GOOGLE_CLIENT_ID && new URLSearchParams({ credential: await fakeIdToken(), g_csrf_token: "measure" });
   await sleep(10_000);
   for (const end = Date.now() + Number(MINUTES) * 60_000; Date.now() < end; await sleep(1000)) {
     statuses.user.push(await send("/api/v1/user", { headers: { authorization: `Bearer ${token}` } }));
-    if (body) statuses.login.push(await send("/auth/google/callback", { method: "POST", body }));
+    if (body) statuses.login.push(await send("/api/v1/session", { method: "POST", body, headers: { cookie: "g_csrf_token=measure" }, redirect: "manual" }));
+    statuses.screen.push(await send("/soloroom"));
   }
   await sleep(10_000);
 } finally {
@@ -98,10 +100,12 @@ try {
 console.log(`${MINUTES}分間、1秒おきに呼んだ結果。無料プランの上限は1回${LIMIT}ミリ秒。\n`);
 console.log("| 呼んだもの | 応答 | 測れた回数 | CPU時間（ミリ秒） | 上限を超えた回数 | 途中で止められた回数 |\n|---|---|---|---|---|---|");
 console.log(report("自分の情報（200なら成功）", "/api/v1/user", statuses.user));
-if (statuses.login.length) console.log(report("ログインの確認（偽の署名なので、401なら成功）", "/auth/google/callback", statuses.login));
+if (statuses.login.length) console.log(report("ログインの確認（偽の署名なので、303でログイン画面に戻れば成功）", "/api/v1/session", statuses.login));
 else console.log("\n変数 GOOGLE_CLIENT_ID がないので、ログインは測っていない。");
+const onScreen = events.filter((event) => new URL(event.event?.request?.url ?? "http://none/").pathname === "/soloroom").length;
+console.log(`\n画面は${statuses.screen.length}回開き、そのうちWorkerが動いたのは${onScreen}回。0回なら、画面はCPU時間を使っていない。`);
 if (!events.some((event) => Number.isFinite(event.cpuTime))) {
   console.log("\nCPU時間が記録に入っていなかった。Cloudflareの画面（Workers & Pages > sabo-learn-api > Metrics）で見る。");
   process.exitCode = 1;
 }
-if (statuses.user.some((s) => s !== 200) || statuses.login.some((s) => s !== 401)) process.exitCode = 1;
+if (statuses.user.some((s) => s !== 200) || statuses.login.some((s) => s !== 303) || statuses.screen.some((s) => s !== 200) || onScreen) process.exitCode = 1;

@@ -7,6 +7,7 @@ Cloudflareで動かすものは、すべてTerraform（`main.tf` と `api.tf`）
 | データベース（D1） | `infra/main.tf`、`infra/api.tf` |
 | データベースの中の表 | `error-receiver/migrations/`、`api/migrations/`。表を扱うリソースがないので、`terraform apply` の中からWranglerを呼ぶ |
 | Workerの設定、コード、公開 | `infra/main.tf` と `error-receiver/src/`、`infra/api.tf` と `api/src/` |
+| 画面 | `infra/api.tf` と `frontend/app/`。APIと同じWorkerに入れる |
 
 `terraform` はGitHub Actionsの「Cloudflare Deploy」が動かす。予定を出し、続けて反映する。
 
@@ -20,9 +21,9 @@ Cloudflareで動かすものは、すべてTerraform（`main.tf` と `api.tf`）
 
 `terraform_data` やWorkerのバージョンに `delete` と出るのは、新しいものに替えるという意味で、データは消えない。
 
-## APIのCPU時間を測る
+## CPU時間を測る
 
-無料プランで使えるCPU時間は、1回のリクエストで10ミリ秒まで。公開したAPIを10分間呼び、かかった時間を表にする。
+無料プランで使えるCPU時間は、1回のリクエストで10ミリ秒まで。公開したAPIと画面を10分間呼び、かかった時間を表にする。画面はWorkerを動かさずに返すので、CPU時間を使わない。
 
 ```sh
 gh workflow run cloudflare_deploy.yml -f measure=true

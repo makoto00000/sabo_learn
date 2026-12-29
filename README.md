@@ -147,7 +147,7 @@ Next.jsからViteへ移している途中。画面の部品は `frontend/app/src
 - 開発環境はDockerによりコンテナ化
 - Socket Serverを使用してリアルタイムにsdp / candidateを交換
 - github actionsで自動テスト実行（API、画面、E2E、ESLint）
-- APIは、マージするとgithub actionsがCloudflareにデプロイ
+- 画面とAPIは、マージするとgithub actionsがCloudflareにデプロイ
 - APIで起きたエラーは、自動でissueに登録
 
 ## アップデート予定（追加したい機能）
