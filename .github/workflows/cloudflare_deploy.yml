@@ -5,7 +5,7 @@ name: Cloudflare Deploy
 #   apply  makes the changes. infra/README.md says how to have it wait for an approval
 # Setting it up and removing it: infra/README.md. Until the variable CLOUDFLARE_DEPLOY is "true", it does nothing.
 # To run it again without a merge:   gh workflow run cloudflare_deploy.yml
-# To see how much CPU time the API uses:   gh workflow run cloudflare_deploy.yml -f measure=true
+# To see how much CPU time the app uses:   gh workflow run cloudflare_deploy.yml -f measure=true
 # To remove everything, infra/setup.sh down runs it with destroy=true.
 
 on:
@@ -24,6 +24,9 @@ on:
       - "api/build.mjs"
       - "api/wrangler.jsonc"
       - "api/package-lock.json"
+      - "frontend/app/**"
+      - "!frontend/app/e2e/**"
+      - "!frontend/app/__tests__/**"
       - ".github/workflows/cloudflare_deploy.yml"
   workflow_dispatch:
     inputs:
@@ -71,9 +74,12 @@ jobs:
           node-version: 24
 
       # Before any step that has a token
-      - name: Build the Workers
+      - name: Build the Workers and the screens
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
+          cd frontend/app && npm ci && npx vite build
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -123,9 +129,12 @@ jobs:
           node-version: 24
 
       # Before any step that has a token
-      - name: Build the Workers
+      - name: Build the Workers and the screens
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
+          cd frontend/app && npm ci && npx vite build
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -175,6 +184,8 @@ jobs:
           }
           check error-receiver "$ERROR_RECEIVER_ADDRESS" /errors "$READ_KEY" 200
           check api "$API_ADDRESS" /api/v1/user nobody 401
+          # An address that is not a file: it must give the screens.
+          check 画面 "$API_ADDRESS" /soloroom nobody 200
 
       - name: Measure the CPU time
         if: ${{ inputs.measure && !inputs.destroy }}

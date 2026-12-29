@@ -1,7 +1,7 @@
 name: E2E Test
 
 # Runs the main screens in a real browser against the built screens and the API (api/) on this machine.
-# The same tests run on Next.js and on Vite, until Next.js is removed.
+# vite: both in one Worker, as they are deployed. next: the same tests on Next.js, until it is removed.
 # The auto-merge verdict waits for this run, so keep it well under 5 minutes.
 
 on:
@@ -45,11 +45,9 @@ jobs:
             api/package-lock.json
             frontend/app/package-lock.json
 
-      - name: Start the API
+      - name: Install the API's packages
         working-directory: api
-        run: |
-          npm ci
-          nohup npm run dev:e2e > api.log 2>&1 &
+        run: npm ci
 
       - name: Install frontend packages and the browser
         working-directory: frontend/app
@@ -57,20 +55,19 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      - name: Build and start the screens (Vite)
+      - name: Build the screens and start them with the API (Vite)
         if: matrix.front == 'vite'
-        working-directory: frontend/app
         env:
           NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:3001
           NEXT_PUBLIC_GA_ID: G-DUMMY
           GOOGLE_CLIENT_ID: e2e
         run: |
-          npx vite build
-          nohup npx vite preview > front.log 2>&1 &
+          (cd frontend/app && npx vite build)
+          cd api && nohup npm run dev:app > api.log 2>&1 &
+          echo "E2E_API_URL=http://localhost:4000" >> "$GITHUB_ENV"
 
-      - name: Build and start the screens (Next.js)
+      - name: Start the API, and build and start the screens (Next.js)
         if: matrix.front == 'next'
-        working-directory: frontend/app
         env:
           API_URL: http://localhost:8787
           NEXT_PUBLIC_API_URL: http://localhost:8787
@@ -80,12 +77,14 @@ jobs:
           NEXTAUTH_URL: http://localhost:4000
           NEXTAUTH_SECRET: e2e
         run: |
+          (cd api && nohup npm run dev:e2e > api.log 2>&1 &)
+          cd frontend/app
           npx next build
           nohup npx next start -p 4000 > front.log 2>&1 &
 
       - name: Wait for the API and the screens
         run: |
-          timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:8787/api/v1/musics; do sleep 1; done'
+          timeout 60 bash -c "until curl -sf -o /dev/null ${E2E_API_URL:-http://localhost:8787}/api/v1/musics; do sleep 1; done"
           timeout 60 bash -c 'until curl -sf -o /dev/null http://localhost:4000/lp; do sleep 1; done'
 
       - name: E2E

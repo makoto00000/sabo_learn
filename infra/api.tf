@@ -1,4 +1,4 @@
-# The API of the app (api/). The same shape as error-receiver in main.tf.
+# The app: the API (api/) and the screens (frontend/app/) in one Worker. The same shape as error-receiver in main.tf.
 
 # The id of our app at Google. It is not a secret. While it is empty, the API lets nobody log in.
 variable "google_client_id" {
@@ -8,6 +8,7 @@ variable "google_client_id" {
 
 locals {
   api_source = "${path.module}/../api"
+  screens    = "${path.module}/../frontend/app/dist"
 }
 
 # plan.sh stops a plan that would delete this.
@@ -49,6 +50,17 @@ resource "cloudflare_worker_version" "api" {
     content_type = "application/javascript+module"
     content_file = "${local.api_source}/dist/index.js"
   }]
+
+  # npx vite build. Only /api/* runs the Worker: the files are free and have no limit of requests.
+  # An address that is not a file gets index.html, and the screen for it is chosen in the browser.
+  # So a file that a deploy removed gets index.html too. Do not have browsers keep /assets/ for long: they would keep that.
+  assets = {
+    directory = local.screens
+    config = {
+      not_found_handling = "single-page-application"
+      run_worker_first   = ["/api/*"]
+    }
+  }
 
   bindings = [
     { type = "d1", name = "DB", id = cloudflare_d1_database.api.id },

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E tests run against the built screens (Next.js or Vite, port 4000) and the API (api/, port 8787).
+// E2E tests run against the built screens (port 4000) and the API (api/): in one Worker with Vite, on port 8787 with Next.js.
 // How to start them: .github/workflows/e2e_test.yml
 export default defineConfig({
   testDir: "./e2e",
