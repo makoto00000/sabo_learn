@@ -30,9 +30,8 @@ class InfraSetupTest < Minitest::Test
       echo "gh $*" >> "$LOG"
       case "$*" in
         "auth token"*) echo token ;;
-        "api user"*) echo '[{"type":"User","id":1}]' ;;
-        *deployment-branch-policies*) echo develop ;;
-        "api repos/makoto00000/sabo_learn/environments/cloudflare --jq"*) echo "${REVIEWERS-1}" ;;
+        *"--method POST"*deployment-branch-policies*) exit "${LIMIT_FAILS:-0}" ;;
+        *deployment-branch-policies*) echo "${BRANCHES-develop}" ;;
         "api repos/makoto00000/sabo_learn/environments --jq"*) printf 'cloudflare\ncloudflare-plan\n' ;;
         "variable list"*) [ -n "$NEVER_DEPLOYED" ] || echo CLOUDFLARE_DEPLOY ;;
         "secret list"*ERROR_RECEIVER_URL*) echo ERROR_RECEIVER_URL ;;
@@ -69,12 +68,12 @@ class InfraSetupTest < Minitest::Test
     refute_match(/cfat_SECRET|KEY_SECRET/, output + calls.join("\n"))
   end
 
-  def test_up_sets_the_reviewer_before_the_token_and_the_switch_last
+  def test_up_makes_the_environment_before_the_token_and_the_switch_last
     _, _, calls = run_setup("up")
-    reviewer = position(calls, "--method PUT repos/makoto00000/sabo_learn/environments/cloudflare --input")
+    environment = position(calls, "--method PUT repos/makoto00000/sabo_learn/environments/cloudflare --input")
     token = position(calls, "secret set CLOUDFLARE_API_TOKEN")
     switch = position(calls, "variable set CLOUDFLARE_DEPLOY")
-    assert_operator reviewer, :<, token
+    assert_operator environment, :<, token
     assert_operator token, :<, switch
     assert_operator position(calls, "cf auth logout"), :<, switch
     assert_equal ["cf accounts tokens delete old --force"], calls.grep(/tokens delete/).uniq
@@ -91,8 +90,18 @@ class InfraSetupTest < Minitest::Test
     end
   end
 
-  def test_up_stops_when_no_one_has_to_approve
-    ok, _, calls = run_setup("up", env: { "REVIEWERS" => "0" })
+  # Without the limit, a workflow in any branch could read the tokens.
+  def test_up_lets_only_develop_use_the_tokens
+    ok, output, calls = run_setup("up", env: { "BRANCHES" => "" })
+    assert ok, output
+    %w[cloudflare-plan cloudflare].each do |name|
+      limited = position(calls, "--method POST repos/makoto00000/sabo_learn/environments/#{name}/deployment-branch-policies -f name=develop")
+      assert_operator limited, :<, position(calls, "tokens create")
+    end
+  end
+
+  def test_up_stops_when_the_tokens_cannot_be_limited
+    ok, _, calls = run_setup("up", env: { "BRANCHES" => "", "LIMIT_FAILS" => "1" })
     refute ok
     assert_empty calls.grep(/tokens create|secret set|variable set/)
     assert_includes calls, "cf auth logout"
