@@ -7,7 +7,9 @@ require "json"
 require "digest"
 require "open3"
 require "time"
+require "tmpdir"
 require_relative "issue_plan"
+require_relative "screen_errors"
 
 module ErrorIssues
   LABEL = IssuePlan::FOUND
@@ -15,8 +17,8 @@ module ErrorIssues
   MAX_PER_RUN = 3
   MAX_OPEN = 10
   # Where the code of each app is.
-  ROOTS = { "api" => "api/" }.freeze
-  KEY = %w[app error_class file method].freeze
+  ROOTS = { "api" => "api/", ScreenErrors::APP => ScreenErrors::ROOT }.freeze
+  NAMES = { "api" => "api", ScreenErrors::APP => "画面" }.freeze
   # The Worker checks the exact forms. These only make sure that a value stays on one line, whatever the language of the app.
   LINE = /\A[[:print:]]{1,200}\z/
   COUNT = ->(v) { v.is_a?(Integer) && v.positive? }
@@ -29,21 +31,25 @@ module ErrorIssues
 
   module_function
 
-  # The number of saved errors and the listed ones, or nil when the text is something else.
+  # The number of saved errors, the listed ones, and those of the screens, or nil when the text is something else.
   def read(text)
     answer = JSON.parse(text)
     return unless answer.is_a?(Hash) && answer["total"].is_a?(Integer) && answer["errors"].is_a?(Array)
 
-    [answer["total"], answer["errors"]]
+    screens = answer["screens"]
+    return unless screens.is_a?(Hash) && [true, false].include?(screens["full"]) && screens["errors"].is_a?(Array)
+
+    [answer["total"], answer["errors"], screens]
   rescue JSON::ParserError
     nil
   end
 
-  def file(errors, repo)
-    result = { created: [], back: [], known: 0, sensitive: 0, invalid: 0, skipped: 0 }
+  # screens: what ScreenErrors.locate found
+  def file(errors, repo, screens = { located: [], lost: [], no_map: 0, invalid: 0, full: false })
+    result = { created: [], back: [], known: 0, sensitive: 0, invalid: 0, skipped: 0 }.merge(screens.slice(:lost, :no_map, :full))
     valid, invalid = errors.partition { |e| valid?(e, repo) }
-    sensitive, showable = valid.partition { |e| sensitive?(e) }
-    result.update(invalid: invalid.size, sensitive: sensitive.size)
+    sensitive, showable = (valid + screens[:located]).partition { |e| sensitive?(e) }
+    result.update(invalid: invalid.size + screens[:invalid], sensitive: sensitive.size)
 
     ours = repo.issues.select { |i| i.dig("user", "login") == AUTHOR }
     # An open issue wins over closed ones with the same key.
@@ -68,7 +74,7 @@ module ErrorIssues
     return false unless error.is_a?(Hash) && error.keys.sort == FORMS.keys.sort
 
     FORMS.all? { |name, form| error[name].nil? ? OPTIONAL.include?(name) : fits?(form, error[name]) } &&
-      ROOTS.key?(error["app"]) && repo.exist?(path(error))
+      error["app"] != ScreenErrors::APP && ROOTS.key?(error["app"]) && repo.exist?(path(error))
   end
 
   def fits?(form, value) = form.is_a?(Proc) ? form.call(value) : value.is_a?(String) && form.match?(value)
@@ -76,19 +82,20 @@ module ErrorIssues
   def path(error) = ROOTS.fetch(error["app"]) + error["file"]
 
   def sensitive?(error)
-    [path(error), *error.values_at("error_class", "method", "route", "detail")].compact.any? { |v| v.match?(IssuePlan::SENSITIVE) }
+    [(path(error) if error["file"]), *error.values_at("error_class", "method", "route", "detail", "screen", "code")].compact.any? { |v| v.match?(IssuePlan::SENSITIVE) }
   end
 
   def back?(issue, error) = issue["state"] == "closed" && Time.parse(error["last_seen"]) > Time.parse(issue["closed_at"])
 
-  def key(error) = Digest::SHA256.hexdigest(error.values_at(*KEY).join("\n"))[0, 16]
+  def key(error) = Digest::SHA256.hexdigest(error.values_at("app", "error_class", "file", error.key?("code") ? "code" : "method").join("\n"))[0, 16]
   def marker(error) = "<!-- sabo-harness:error=#{key(error)} -->"
   def found_key(body) = body.to_s[/<!-- sabo-harness:error=(\h{16}) -->/, 1]
 
   def render(error, repo)
     commit = error["commit_sha"] if error["commit_sha"] && repo.in_history?(error["commit_sha"])
-    facts = { "種類" => "error_class", "メソッド" => "method", "経路" => "route", "内容" => "detail" }
+    facts = { "種類" => "error_class", "メソッド" => "method", "経路" => "route", "画面" => "screen", "内容" => "detail", "コード" => "code" }
             .filter_map { |name, field| "#{name}: #{error[field]}" if error[field] }.join("\n")
+    react = error["detail"].to_s[/\AMinified React error #(\d+)\z/, 1] if error["code"]
     fence = "`" * [3, (facts.scan(/`+/).map(&:size).max || 0) + 1].max
     body = <<~BODY
       #{marker(error)}
@@ -104,24 +111,29 @@ module ErrorIssues
 
       #{repo.permalink(path(error), error["line"], commit)}
 
-      #{commit ? "エラーが起きたときのコードへのリンクです。" : "動いていたコードの版が分からないので、行がずれていることがあります。"}
+      #{"Reactの中で止まったエラーなので、場所は行ではなく、起きた部品を指しています。エラーの意味は https://react.dev/errors/#{react} にあります。\n\n" if react}#{commit ? "エラーが起きたときのコードへのリンクです。" : "動いていたコードの版が分からないので、行がずれていることがあります。"}
 
       ### 回数
 
       #{error["count"]}回（最初は #{error["first_seen"]}、最後は #{error["last_seen"]}。issueを作った時点）
     BODY
-    [ReportIssue.plain("#{error["app"]}で#{error["error_class"]}が起きている（#{error["file"]} の #{error["method"]}）"), body]
+    [ReportIssue.plain("#{NAMES[error["app"]]}で#{error["error_class"]}が起きている（#{[error["file"], error["method"]].compact.join(" の ")}）"), body]
   end
 
   # Shown in the public log.
-  def summary(result, total, post:)
-    listed = result.values_at(:known, :sensitive, :invalid, :skipped).sum + result[:created].size + result[:back].size
+  # listed of the total saved errors of the API were in the answer.
+  def summary(result, total, listed, post:)
     lines = result[:created].map { |c| "- #{post ? "##{c[:number]} を作った" : "作る予定"}: #{c[:title]}" }
     lines << "- 新しく作るissueはない" if lines.empty?
     lines << "- 閉じたあとにまた起きている: #{result[:back].map { |n| "##{n}" }.join("、")}" unless result[:back].empty?
     { known: "すでにissueがある", skipped: "上限（1回に#{MAX_PER_RUN}件、開いているもの#{MAX_OPEN}件）のため見送った",
       sensitive: "ログインや権限に関わるおそれがあるので、issueにしない", invalid: "形か場所が正しくないので、issueにしない" }
       .each { |name, text| lines << "- #{text}: #{result[name]}件" if result[name].positive? }
+    shown, hidden = result[:lost].partition { |e| !sensitive?(e) }
+    shown.each { |e| lines << "- 画面のどこで起きたか、場所が分からない: #{e.values_at("error_class", "detail", "screen").compact.join("、")}（#{e["count"]}回）" }
+    lines << "- 場所が分からず、ログインや権限に関わるおそれもある画面のエラー: #{hidden.size}件" unless hidden.empty?
+    lines << "- source mapがないので、場所を調べられない画面のエラー: #{result[:no_map]}件" if result[:no_map].positive?
+    lines << "- 画面のエラーが上限まで保存されていて、新しいものを保存できていない" if result[:full]
     lines << "- 保存されている#{total}件のうち、新しい#{listed}件だけを見た" if total > listed
     "#{"試しに動かしたので、issueは作っていない。\n\n" unless post}#{lines.join("\n")}\n"
   end
@@ -141,6 +153,26 @@ module ErrorIssues
     def exist?(file) = system("git", "cat-file", "-e", "#{@sha}:#{file}", err: File::NULL)
     def in_history?(commit) = system("git", "merge-base", "--is-ancestor", commit, @sha, err: File::NULL)
     def permalink(file, line, commit) = "https://github.com/#{@name}/blob/#{commit || @sha}/#{file}#L#{line}"
+
+    def line(commit, file, number)
+      text, status = Open3.capture2("git", "show", "#{commit}:#{file}", err: File::NULL)
+      text.force_encoding("UTF-8").scrub.lines[number - 1] if status.success?
+    end
+
+    # Only from our own deploys: anyone can open a pull request whose run keeps an artifact with the same name.
+    def lead_back(commit, places)
+      name = "screen-maps-#{commit}"
+      kept = JSON.parse(run("gh", "api", "repos/#{@name}/actions/artifacts?name=#{name}&per_page=100")).fetch("artifacts").find do |a|
+        from = a["workflow_run"]
+        !a["expired"] && from["head_branch"] == "develop" && from["head_repository_id"] == from["repository_id"]
+      end
+      return unless kept
+
+      Dir.mktmpdir do |dir|
+        run("gh", "run", "download", kept["workflow_run"]["id"].to_s, "--repo", @name, "--name", name, "--dir", dir)
+        ScreenErrors.lead_back(dir, places)
+      end
+    end
 
     def create_issue(title, body)
       return unless @post
@@ -174,8 +206,9 @@ if $PROGRAM_NAME == __FILE__
   path, option = ARGV
   abort "usage: error_issues.rb ERRORS.json [--post]" unless path && [nil, "--post"].include?(option)
   # The answer itself is not printed: the log is public.
-  total, errors = ErrorIssues.read(File.read(path, encoding: "UTF-8").scrub) || abort("::error::Workerの答えが、決まった形ではない")
+  total, errors, screens = ErrorIssues.read(File.read(path, encoding: "UTF-8").scrub) || abort("::error::Workerの答えが、決まった形ではない")
   post = option == "--post"
   repo = ErrorIssues::Repo.new(ENV.fetch("REPO"), post: post)
-  puts ErrorIssues.summary(ErrorIssues.file(errors, repo), total, post: post)
+  located = ScreenErrors.locate(screens["errors"], repo).merge(full: screens["full"])
+  puts ErrorIssues.summary(ErrorIssues.file(errors, repo, located), total, errors.size, post: post)
 end
