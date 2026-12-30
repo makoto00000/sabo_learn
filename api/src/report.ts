@@ -1,9 +1,13 @@
 import { routePath } from "hono/route";
 import type { ErrorEvent } from "../../error-receiver/src/event";
+import { readBody } from "./request";
 import type { App } from "./session";
 
 // error-receiver, called directly and not over the internet. Terraform connects it (infra/api.tf); locally there is none.
-export type ErrorReceiver = { report(event: ErrorEvent): Promise<boolean> };
+export type ErrorReceiver = {
+  report(event: ErrorEvent): Promise<boolean>;
+  reportScreen(error: unknown): Promise<boolean>;
+};
 
 // Everything is in one file when it runs, so an error only says where it was in that file. places leads back to src/:
 // from this line and column of the built file on, it is that line of files[file]. Without the last two, it is not our code.
@@ -20,15 +24,22 @@ export function report(error: Error, c: App): void {
     const receiver = c.env.ERRORS;
     const event = receiver && describeError(error, routeOf(c), readBuild());
     // After the answer, which must not wait for it.
-    if (event) c.executionCtx.waitUntil(send(receiver, event));
+    if (event) c.executionCtx.waitUntil(send(receiver.report(event)));
   } catch (failure) {
     notSent(failure);
   }
 }
 
-export async function send(receiver: ErrorReceiver, event: ErrorEvent): Promise<void> {
+// An error of a screen, sent by the browser. error-receiver checks what may be in it.
+export async function reportScreen(c: App) {
+  const error = await readBody(c);
+  if (c.env.ERRORS) c.executionCtx.waitUntil(send(c.env.ERRORS.reportScreen(error)));
+  return c.body(null, 204);
+}
+
+export async function send(accepted: Promise<boolean>): Promise<void> {
   try {
-    if (!(await receiver.report(event))) notSent("refused");
+    if (!(await accepted)) notSent("refused");
   } catch (failure) {
     notSent(failure);
   }

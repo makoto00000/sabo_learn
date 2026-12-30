@@ -2,6 +2,7 @@
 // Only here can one see that an error is reported with its place in src/: the tests in Vitest do not run the built file.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { createTestHarness } from "wrangler";
@@ -41,12 +42,12 @@ before(async () => {
   [api, errors] = await Promise.all(workers.map(async (worker) => (await worker.getEnv()).DB));
 });
 after(() => server.close());
-beforeEach(() => errors.exec("DELETE FROM errors"));
+beforeEach(() => errors.exec("DELETE FROM errors; DELETE FROM screen_errors"));
 
-const saved = async () => (await errors.prepare("SELECT * FROM errors").all()).results;
-async function waitForErrors() {
+const saved = async (table = "errors") => (await errors.prepare(`SELECT * FROM ${table}`).all()).results;
+async function waitForErrors(table) {
   for (let i = 0; i < 50; i++) {
-    const rows = await saved();
+    const rows = await saved(table);
     if (rows.length > 0) return rows;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -107,6 +108,27 @@ test("an error at an address that does not exist is saved without a route", asyn
   } finally {
     await api.exec("ALTER TABLE gone RENAME TO sessions");
   }
+});
+
+test("an error of a screen is saved apart, and one with a message in it is not saved", async () => {
+  await api.exec("INSERT INTO users (id, name, email, provider, uid) VALUES (1, 'taro', 'taro@example.com', 'google', 'g-1')");
+  await api
+    .prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, 1, '2999-01-01T00:00:00.000Z')")
+    .bind(createHash("sha256").update("word").digest("hex"))
+    .run();
+  const error = { error_class: "TypeError", detail: null, screen: "/", places: [["index-T3jBJgtO.js", 1, 2]], commit };
+  const post = (body) =>
+    server.fetch("/api/v1/user/errors", {
+      method: "POST",
+      headers: { cookie: "token=word", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post({ ...error, message: "taro" })).status, 204);
+  assert.equal((await post(error)).status, 204);
+  const [row, ...others] = await waitForErrors("screen_errors");
+  assert.deepEqual(others, []);
+  assert.deepEqual([row.error_class, row.places, row.count], ["TypeError", '[["index-T3jBJgtO.js",1,2]]', 1]);
+  assert.deepEqual(await saved(), []);
 });
 
 test("the code of a library is not taken for ours", () => {

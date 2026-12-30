@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isErrorEvent } from "../../error-receiver/src/event";
 import app from "../src/index";
 import { type Build, describeError, send } from "../src/report";
+import { startSession } from "../src/session";
 
 // Lines 11 to 20 of the built file are lines 1 to 10 of src/shop.ts, and so on. The rest is libraries.
 const build: Build = {
@@ -112,7 +113,7 @@ describe("reporting", () => {
 
   it("sends nothing when it does not run as it was built", async () => {
     const report = vi.fn();
-    expect(await fetchBroken({ ERRORS: { report } })).toEqual(answer);
+    expect(await fetchBroken({ ERRORS: { report, reportScreen: vi.fn() } })).toEqual(answer);
     expect(report).not.toHaveBeenCalled();
   });
 
@@ -121,7 +122,72 @@ describe("reporting", () => {
     ["refused", async () => false, 1],
     ["not reachable", async () => { throw new Error("a"); }, 1],
   ])("goes on when it was %s, and says so in the log when it was not saved", async (_, report, times) => {
-    await send({ report }, describeStack("f (index.js:12:1)")!);
+    await send(report());
     expect(log).toHaveBeenCalledTimes(times);
+  });
+});
+
+describe("an error of a screen", () => {
+  const error = { error_class: "TypeError" };
+  let token: string;
+  let log: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await env.DB.exec("DELETE FROM users");
+    await env.DB.exec("INSERT INTO users (id, name, email, provider, uid) VALUES (1, 'taro', 'taro@example.com', 'google', 'g-1')");
+    token = await startSession(env.DB, 1);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const post = async (reportScreen: unknown, body: BodyInit = JSON.stringify(error), headers: Record<string, string> = {}) => {
+    const context = createExecutionContext();
+    const request = new Request("https://example.com/api/v1/user/errors", {
+      method: "POST",
+      headers: { "sec-fetch-site": "same-origin", cookie: `token=${token}`, ...headers },
+      body,
+    });
+    const response = await app.fetch(request, { ...env, ERRORS: reportScreen && { reportScreen } } as Env, context);
+    await waitOnExecutionContext(context);
+    return response.status;
+  };
+
+  it("is handed on as it is, for error-receiver to check", async () => {
+    const reportScreen = vi.fn(async () => true);
+    expect(await post(reportScreen)).toBe(204);
+    expect(reportScreen.mock.calls).toEqual([[error]]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("goes nowhere where there is no error-receiver, as in tests and on a developer's machine", async () => {
+    expect(await post(undefined)).toBe(204);
+  });
+
+  it.each([
+    ["nobody is logged in", { cookie: "" }, 401],
+    ["another site makes the browser send it", { "sec-fetch-site": "cross-site" }, 403],
+  ])("is not taken when %s", async (_, headers, status) => {
+    const reportScreen = vi.fn(async () => true);
+    expect(await post(reportScreen, undefined, headers)).toBe(status);
+    expect(reportScreen).not.toHaveBeenCalled();
+  });
+
+  it("is not taken when it is too long", async () => {
+    const reportScreen = vi.fn(async () => true);
+    expect(await post(reportScreen, JSON.stringify({ error_class: "a".repeat(4096) }))).toBe(413);
+    expect(reportScreen).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  // An error here would itself become an error of the API.
+  it.each([
+    ["it is not JSON", "taro", async () => false],
+    ["it was refused", "{}", async () => false],
+    ["error-receiver fails", "{}", async () => { throw new Error("a"); }],
+  ])("only leaves a line in the log when %s", async (_, body, reportScreen) => {
+    expect(await post(reportScreen, body)).toBe(204);
+    expect(log.mock.calls).toEqual([["エラーを送れなかった:", expect.anything()]]);
   });
 });
