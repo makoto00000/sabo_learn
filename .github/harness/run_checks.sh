@@ -1,7 +1,7 @@
 # Sourced by issue_attempt.yml: runs every check on a change and keeps the logs of those that fail,
 # so the next attempt sees all failures at once.
 #   source run_checks.sh PATCH DIR; check NAME COMMAND...; check_tests_fail_before_the_fix COMMAND...; finish
-# KIND is the kind of the plan.
+# KIND is the kind of the plan. ERROR is the error of the issue as JSON, or null.
 set -uo pipefail
 harness=$(mktemp -d)
 cp -R .github/harness/. "$harness"
@@ -38,7 +38,10 @@ check_tests_fail_before_the_fix() {
   while IFS= read -r file; do files+=("$file"); done <<< "$tests"
   git -C "$root" stash push --quiet --staged || exit 1
   (cd "$root/$dir" && git checkout --quiet 'stash@{0}' -- "${files[@]}") || exit 1
-  if quietly "$@" "${files[@]}"; then fail "直す前のコードでの失敗" "足したテストが、直す前のコードでも通る。不具合を捉えるテストにする。"; fi
+  if quietly "$@" "${files[@]}"; then fail "直す前のコードでの失敗" "足したテストが、直す前のコードでも通る。不具合を捉えるテストにする。"
+  elif [ "${ERROR:-null}" != null ] && ! ruby "$harness/issue_change.rb" reproduced "$ERROR" "$RUNNER_TEMP/check.log"; then
+    fail "issueと同じエラーの再現" "足したテストは、直す前のコードで落ちるが、issueと同じエラーは起きていない。起こすエラー: $ERROR"
+  fi
   echo "before the fix:"; cat "$RUNNER_TEMP/check.log"
   git -C "$root" reset --hard --quiet && git -C "$root" stash pop --quiet --index
 }

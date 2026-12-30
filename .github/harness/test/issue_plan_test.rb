@@ -3,7 +3,9 @@
 require "minitest/autorun"
 require "json"
 require "yaml"
+require "tempfile"
 require_relative "../issue_plan"
+require_relative "../error_issues"
 
 class IssuePlanTest < Minitest::Test
   ROOT = File.expand_path("../../..", __dir__)
@@ -29,6 +31,48 @@ class IssuePlanTest < Minitest::Test
 
   def test_issues_written_by_others_are_refused
     assert_match(/作者/, refusals({ "user" => { "login" => "someone" } }).join)
+  end
+
+  # What error_issues.rb files is written by a script, so it is accepted like the owner's.
+  ERROR = { "app" => "api", "error_class" => "TypeError", "file" => "src/shop.ts", "line" => 9, "method" => "<anonymous>", "route" => "GET /api/v1/musics",
+            "detail" => nil, "commit_sha" => nil, "count" => 2, "first_seen" => "2026-12-29T00:00:00Z", "last_seen" => "2026-12-29T01:00:00Z" }.freeze
+
+  def found(changes = {})
+    repo = Object.new
+    def repo.permalink(file, line, _commit) = "https://github.com/a/b/blob/#{"a" * 40}/#{file}#L#{line}"
+    title, body = ErrorIssues.render(ERROR, repo)
+    { "title" => title, "body" => body, "user" => { "login" => "github-actions[bot]" }, "labels" => [{ "name" => "error-found" }] }.merge(changes)
+  end
+
+  def test_an_error_filed_by_the_script_is_accepted
+    assert_empty refusals(found)
+    refute_empty refusals(found("labels" => []))
+    refute_empty refusals(found("user" => { "login" => "someone" }))
+  end
+
+  def test_the_error_is_read_from_the_issue
+    assert_equal({ "class" => "TypeError", "method" => "<anonymous>", "path" => "api/src/shop.ts" }, IssuePlan.error(issue(found)))
+    assert_nil IssuePlan.error(issue)
+    assert_nil IssuePlan.error(issue(found("user" => { "login" => "owner" })))
+    assert_match(/読み取れない/, refusals(found("body" => "b")).join)
+  end
+
+  # Only a bug fix has to come with a test that makes the error happen.
+  def test_an_error_needs_a_bug_fix
+    error = { "class" => "TypeError", "method" => "f", "path" => "api/src/shop.ts" }
+    refute IssuePlan.go?(plan, error)
+    assert_match(/エラー/, IssuePlan.stops(plan, error).join)
+    assert IssuePlan.go?(plan("kind" => "不具合の修正"), error)
+  end
+
+  def test_the_error_goes_on_with_the_plan
+    Tempfile.create("execution") do |f|
+      f.write(JSON.generate([{ "type" => "result", "structured_output" => plan("kind" => "不具合の修正", "error" => { "class" => "made up" }) }]))
+      f.close
+      go = ->(*args) { JSON.parse(IO.popen(["ruby", File.join(ROOT, ".github/harness/issue_plan.rb"), "go", f.path, *args], &:read)) }
+      assert_equal({ "class" => "TypeError" }, go.('{"class":"TypeError"}')["error"])
+      assert_nil go.("")["error"]
+    end
   end
 
   def test_closed_issues_and_pull_requests_are_refused

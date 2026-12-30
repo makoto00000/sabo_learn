@@ -10,6 +10,8 @@
 
 保存したエラーは、GitHub Actions（`.github/workflows/error_issues.yml`）が1時間に1回読み、新しいものを `error-found` ラベルのissueにする。ログインや権限に関わるおそれがあるエラーは、issueにせず件数だけを実行結果に出す。
 
+そのissueに人が `ai-implement` ラベルを付けると、AIが直してPRを作る。足したテストが、直す前のコードで同じエラー（種類、ファイル、メソッドが同じ）を起こすかを、スクリプトが確かめる。
+
 ## 手元で動かす
 
 Cloudflareのアカウントは要らない。Node.js 22以上を使い、`npm ci` のあとに次を動かす。

@@ -102,6 +102,65 @@ class IssueChangeTest < Minitest::Test
     assert_empty problems(change, change("path" => "frontend/app/__tests__/x.test.tsx", "status" => "A", "before" => nil), plan: bug)
   end
 
+  # The test has to be where the error happens: only there it can make the error happen.
+  def test_an_error_needs_a_test_in_its_app
+    error = plan("kind" => "不具合の修正", "error" => { "class" => "TypeError", "method" => "f", "path" => "api/src/shop.ts" })
+    test = ->(path) { change("path" => path, "status" => "A", "before" => nil) }
+    refute_empty problems(change, test.("frontend/app/__tests__/x.test.tsx"), plan: error)
+    assert_empty problems(change, test.("api/test/x.test.ts"), plan: error)
+  end
+
+  # What Vitest printed for a planted bug on 2026-12-29
+  LOG = <<~LOG
+    \e[90mstderr\e[39m | test/repro.test.ts > lists a music without an image
+    TypeError: Cannot read properties of null (reading 'trim')
+        at /home/runner/work/a/a/api/src/shop.ts:9:93
+        at Array.map (<anonymous>)
+        at Array.musicsForSale (/home/runner/work/a/a/api/src/shop.ts:9:35)
+        at async /home/runner/work/a/a/api/test/repro.test.ts:7:11
+
+    AssertionError: expected 500 to be 200 // Object.is equality
+  LOG
+
+  def reproduced?(log = LOG, **changes)
+    IssueChange.reproduced?({ "class" => "TypeError", "method" => "<anonymous>", "path" => "api/src/shop.ts" }.merge(changes.transform_keys(&:to_s)), log)
+  end
+
+  def test_the_same_error_is_the_same_class_file_and_method
+    assert reproduced?
+    refute reproduced?(class: "RangeError")
+    refute reproduced?(class: "Error")
+    refute reproduced?(path: "api/src/coin.ts")
+    refute reproduced?(method: "buy")
+    refute reproduced?("")
+  end
+
+  # The place is the first one in our code, as in api/src/report.ts.
+  def test_the_first_place_in_our_code_counts
+    refute reproduced?(method: "musicsForSale")
+    inside = LOG.sub("    at /home", "    at parse (/home/runner/work/a/a/api/node_modules/x/src/shop.ts:1:1)\n    at async Object.show [as get] (/home").sub("9:93", "9:93)")
+    assert reproduced?(inside, method: "show")
+    refute reproduced?(inside, method: "parse")
+  end
+
+  # How Vitest prints an error that a test gets by calling the function itself
+  def test_an_error_thrown_into_the_test_counts
+    log = " FAIL  test/a.test.ts > a\nTypeError: Cannot read properties of null (reading '1')\n \e[36m❯\e[39m fileName src/items.ts:9:74\n      7|\n      9| const fileName\n"
+    assert reproduced?(log, method: "fileName", path: "api/src/items.ts")
+    refute reproduced?(log, method: "showMusic", path: "api/src/items.ts")
+    assert reproduced?(log.sub("fileName src", "src"), path: "api/src/items.ts")
+  end
+
+  # The bundler of the deployed code adds a number to a name that is used twice.
+  def test_a_number_after_the_name_is_ignored
+    named = LOG.sub("at /home/runner/work/a/a/api/src/shop.ts:9:93", "at buy (/home/runner/work/a/a/api/src/shop.ts:9:93)")
+    assert reproduced?(named, method: "buy2")
+  end
+
+  def test_naming_the_error_in_a_test_is_not_enough
+    refute reproduced?("FAIL test/a.test.ts > TypeError in api/src/shop.ts:9:93\nAssertionError: expected 1 to be 2\n    at /w/api/test/a.test.ts:1:1\n")
+  end
+
   def test_reads_the_real_index
     Dir.mktmpdir do |dir|
       git = ->(*a) { out, st = Open3.capture2e("git", "-C", dir, "-c", "user.name=a", "-c", "user.email=a@example.com", *a); assert st.success?, out }
@@ -241,7 +300,7 @@ class IssueChangeTest < Minitest::Test
   end
 
   # Runs run_checks.sh on a small repository. The "test" is a shell script that greps the code.
-  def run_checks(kind:, test:, code: "fixed\n")
+  def run_checks(kind:, test:, code: "fixed\n", error: "null")
     Dir.mktmpdir do |dir|
       repo = "#{dir}/repo"
       FileUtils.mkdir_p(["#{repo}/.github", "#{repo}/api/test", "#{repo}/api/src"])
@@ -260,7 +319,7 @@ class IssueChangeTest < Minitest::Test
         finish
         cat api/src/a.ts > "$RUNNER_TEMP/code"
       SH
-      env = { "RUNNER_TEMP" => dir, "GITHUB_OUTPUT" => "#{dir}/output", "KIND" => kind }
+      env = { "RUNNER_TEMP" => dir, "GITHUB_OUTPUT" => "#{dir}/output", "KIND" => kind, "ERROR" => error }
       out, status = Open3.capture2e(env, "bash", "-c", script, chdir: repo)
       assert status.success?, out
       [File.read("#{dir}/output").strip, File.read("#{dir}/api.md"), File.read("#{dir}/code")]
@@ -278,6 +337,15 @@ class IssueChangeTest < Minitest::Test
     good = run_checks(kind: "不具合の修正", test: "grep -q fixed src/a.ts")
     assert_equal ["failed=", "fixed\n"], good.values_at(0, 2)
     assert_equal "failed=直す前のコードでの失敗", run_checks(kind: "不具合の修正", test: "true").first
+  end
+
+  def test_the_test_of_an_error_must_make_the_same_error
+    error = '{"class":"TypeError","method":"f","path":"api/src/a.ts"}'
+    test = 'grep -q fixed src/a.ts || { echo "TypeError: x"; echo "    at f (/w/api/src/a.ts:1:1)"; false; }'
+    assert_equal "failed=", run_checks(kind: "不具合の修正", test: test, error: error).first
+    failed, log, code = run_checks(kind: "不具合の修正", test: "grep -q fixed src/a.ts", error: error)
+    assert_equal ["failed=issueと同じエラーの再現", "fixed\n"], [failed, code]
+    assert_includes log, "src/a.ts"
   end
 
   def test_the_checked_code_cannot_write_the_outputs
