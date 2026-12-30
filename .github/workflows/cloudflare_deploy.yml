@@ -79,7 +79,7 @@ jobs:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
-          cd frontend/app && npm ci && npm run build
+          cd frontend/app && npm ci && npm run build:deploy
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -134,12 +134,28 @@ jobs:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           for dir in error-receiver api; do (cd "$dir" && npm ci && npm run build); done
-          cd frontend/app && npm ci && npm run build
+          cd frontend/app && npm ci && npm run build:deploy
 
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
+
+      # As in build:deploy of frontend/app/package.json: errors of the screens come with this commit.
+      - name: Say from which commit the screens were built
+        id: screens
+        run: echo "commit=$(git log -1 --format=%H -- frontend/app)" >> "$GITHUB_OUTPUT"
+
+      # Leads the places of errors in the screens back to frontend/app/src. They are not published with the screens.
+      # An artifact is gone after 90 days. To have it again without a merge, run this workflow again.
+      - name: Keep the source maps
+        if: ${{ !inputs.destroy }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-maps-${{ steps.screens.outputs.commit }}
+          path: frontend/app/maps
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Apply the plan
         working-directory: infra

@@ -4,11 +4,11 @@
 const CLASSES = [
   ...["Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "EvalError", "AggregateError"],
   // Of the browser, such as when it may not play a sound
-  ...["AbortError", "InvalidStateError", "NotAllowedError", "NotFoundError", "NotReadableError", "NotSupportedError"],
-  ...["QuotaExceededError", "SecurityError"],
+  ...["AbortError", "DataCloneError", "InvalidStateError", "NetworkError", "NotAllowedError", "NotFoundError"],
+  ...["NotReadableError", "NotSupportedError", "OperationError", "QuotaExceededError", "SecurityError", "TimeoutError"],
 ];
-// The addresses in frontend/app/src/router.tsx
-const SCREENS = ["/", "/login", "/lp", "/multiroom", "/privacy", "/soloroom", "/terms", "/unsupported"];
+// The addresses in frontend/app/src/router.tsx. __tests__/reports.test.ts there checks that none is missing.
+const SCREENS = ["/", "/login", "/lp", "/multiroom", "/privacy", "/signup", "/soloroom", "/terms", "/unsupported"];
 const DETAIL = /^(Cannot read properties of (undefined|null)|Minified React error #\d{1,3})$/;
 const FILE = /^[\w-]{1,80}\.js$/;
 const COMMIT = /^[0-9a-f]{40}$/;

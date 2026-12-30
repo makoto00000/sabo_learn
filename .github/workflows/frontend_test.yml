@@ -5,6 +5,7 @@ on:
     branches: [ develop ]
     paths:
       - "frontend/**"
+      - "error-receiver/src/screen_error.ts"
       - ".github/workflows/frontend_test.yml"
 
 permissions:
@@ -41,7 +42,7 @@ jobs:
         run: npm run test
 
       - name: build
-        run: npm run build
+        run: npm run build:deploy
 
       - name: tsc
         run: npx tsc --noEmit
