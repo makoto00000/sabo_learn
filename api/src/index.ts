@@ -1,8 +1,9 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { addCoin } from "./coin";
 import { login } from "./login";
 import { savePlaylist } from "./playlist";
-import { report } from "./report";
+import { report, reportScreen } from "./report";
 import { setMultiWallpaper, setSoloWallpaper } from "./room";
 import { authenticate, fromOurPage, logOut, type Variables } from "./session";
 import { buyMusic, buyWallpaper, musicsForSale, wallpapersForSale } from "./shop";
@@ -25,6 +26,7 @@ app.post("/api/v1/user/music/:id", buyMusic);
 app.post("/api/v1/user/wallpaper/:id", buyWallpaper);
 app.put("/api/v1/user/wallpaper/solo", setSoloWallpaper);
 app.put("/api/v1/user/wallpaper/multi", setMultiWallpaper);
+app.post("/api/v1/user/errors", bodyLimit({ maxSize: 4096, onError: (c) => c.body(null, 413) }), reportScreen);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 // The answer does not say what happened: the message can have a user's data in it.
