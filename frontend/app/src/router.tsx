@@ -1,5 +1,4 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
-import { captureException } from "@sentry/react";
 import { createRef } from "react";
 import { getCurrentUser, getMusics, getWallpapers } from "@/app/utils/api";
 import NotFound from "@/app/not-found/page";
@@ -80,7 +79,6 @@ export const router = createRouter({
   scrollRestoration: true,
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: () => <h1>An unexpected error has occurred.</h1>,
-  defaultOnCatch: (error) => void captureException(error),
 });
 
 declare module "@tanstack/react-router" {
