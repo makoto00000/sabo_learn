@@ -150,13 +150,6 @@ class ScreenErrorsTest < Minitest::Test
     assert_equal [3, 1], [result[:created].size, result[:skipped]]
   end
 
-  # The labels of issue_plan.rb need a method, which a screen does not have: the AI cannot start on these yet.
-  def test_the_ai_does_not_start_on_them_yet
-    file([error])
-    issue = { "user" => { "login" => IssuePlan::BOT }, "labels" => [{ "name" => IssuePlan::FOUND }], "body" => @repo.created.first.last }
-    assert_nil IssuePlan.error(issue)
-  end
-
   def test_places_are_led_back_by_the_real_source_map
     Dir.mktmpdir do |dir|
       sources = %w[../../src/app/page.tsx ../../node_modules/react/index.js]

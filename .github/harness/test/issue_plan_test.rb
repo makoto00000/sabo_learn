@@ -57,6 +57,29 @@ class IssuePlanTest < Minitest::Test
     assert_match(/読み取れない/, refusals(found("body" => "b")).join)
   end
 
+  # What screen_errors.rb found, as error_issues.rb files it
+  def found_in_screen(changes = {})
+    repo = Object.new
+    def repo.permalink(file, line, _commit) = "https://github.com/a/b/blob/#{"a" * 40}/#{file}#L#{line}"
+    error = ERROR.reject { |k, _| %w[method route].include?(k) }
+                 .merge("app" => "screens", "file" => "src/app/page.tsx", "screen" => "/", "code" => "nothing.go(); // a: b", **changes)
+    found("body" => ErrorIssues.render(error, repo)[1])
+  end
+
+  def test_the_error_of_a_screen_has_the_line_in_place_of_the_method
+    assert_empty refusals(found_in_screen)
+    assert_equal({ "class" => "TypeError", "code" => "nothing.go(); // a: b", "path" => "frontend/app/src/app/page.tsx" }, IssuePlan.error(issue(found_in_screen)))
+  end
+
+  # In a test React names no number and no line of ours, so no script can say that it is the same error.
+  def test_an_error_inside_react_is_left_to_a_person
+    react = found_in_screen("detail" => "Minified React error #130")
+    assert_nil IssuePlan.error(issue(react))
+    assert_match(/React/, refusals(react).join)
+    refute_match(/読み取れない/, refusals(react).join)
+    assert_empty refusals(found_in_screen("detail" => "Cannot read properties of null"))
+  end
+
   # Only a bug fix has to come with a test that makes the error happen.
   def test_an_error_needs_a_bug_fix
     error = { "class" => "TypeError", "method" => "f", "path" => "api/src/shop.ts" }

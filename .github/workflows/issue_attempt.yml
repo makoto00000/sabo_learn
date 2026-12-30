@@ -140,6 +140,7 @@ jobs:
         id: checks
         env:
           KIND: ${{ fromJSON(inputs.plan).kind }}
+          ERROR: ${{ toJSON(fromJSON(inputs.plan).error) }}
         run: |
           source .github/harness/run_checks.sh "$RUNNER_TEMP/in/change.patch" frontend/app
           check eslint npm run lint
