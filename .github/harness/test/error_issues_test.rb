@@ -105,7 +105,7 @@ class ErrorIssuesTest < Minitest::Test
       result = file([error(changes)])
       assert_empty @repo.created, changes
       assert_equal 1, result[:sensitive], changes
-      refute_match(/#{Regexp.escape(changes.values.first)}/, ErrorIssues.summary(result, 1, post: true))
+      refute_match(/#{Regexp.escape(changes.values.first)}/, ErrorIssues.summary(result, 1, 1, post: true))
     end
   end
 
@@ -149,19 +149,21 @@ class ErrorIssuesTest < Minitest::Test
   end
 
   def test_the_answer_must_be_a_list
-    assert_equal [2, [error]], ErrorIssues.read(JSON.generate("total" => 2, "errors" => [error]))
-    ["<html>taro@example.com", "[]", "{}", '{"total":1,"errors":{}}', '{"total":"1","errors":[]}'].each do |text|
+    screens = { "full" => false, "errors" => [] }
+    assert_equal [2, [error], screens], ErrorIssues.read(JSON.generate("total" => 2, "errors" => [error], "screens" => screens))
+    ["<html>taro@example.com", "[]", "{}", '{"total":1,"errors":{},"screens":{"full":false,"errors":[]}}', '{"total":"1","errors":[],"screens":{"full":false,"errors":[]}}',
+     '{"total":1,"errors":[]}', '{"total":1,"errors":[],"screens":{"full":false}}', '{"total":1,"errors":[],"screens":{"errors":[]}}'].each do |text|
       assert_nil ErrorIssues.read(text), text
     end
   end
 
   def test_the_summary_says_when_the_list_was_cut
     result = file([error])
-    assert_match(/501.*1件だけ/, ErrorIssues.summary(result, 501, post: true))
-    refute_match(/だけ/, ErrorIssues.summary(result, 1, post: true))
+    assert_match(/501.*1件だけ/, ErrorIssues.summary(result, 501, 1, post: true))
+    refute_match(/だけ/, ErrorIssues.summary(result, 1, 1, post: true))
   end
 
   def test_a_trial_says_that_nothing_was_filed
-    assert_match(/試し/, ErrorIssues.summary(file([error]), 1, post: false))
+    assert_match(/試し/, ErrorIssues.summary(file([error]), 1, 1, post: false))
   end
 end

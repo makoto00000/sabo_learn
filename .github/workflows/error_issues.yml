@@ -2,6 +2,7 @@ name: Error to Issue
 
 # Once an hour, reads the errors that error-receiver saved and files an issue for each new one.
 # A script decides everything (.github/harness/error_issues.rb); no AI takes part.
+# An error of the screens comes as numbers in the built files. Source maps lead them back to the source.
 # Until ERROR_RECEIVER_URL is set, which infra/setup.sh does after the first deploy, it does nothing.
 #
 # To see what it would file:   gh workflow run error_issues.yml
@@ -34,6 +35,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # The source maps that cloudflare_deploy.yml kept
+      actions: read
 
     steps:
       # The log is public, so neither the address nor the answer is printed: curl's own messages contain the host.
