@@ -148,7 +148,9 @@ export default function BuyConfirmModal({
             ) : null}
           </div>
           {isLackCoin() && (
-            <div className={styles.warning}>所持コインが不足しています</div>
+            <div className={styles.warning}>
+              「{music!.title}」を買うには、所持コインが不足しています
+            </div>
           )}
         </div>
 
