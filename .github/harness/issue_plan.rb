@@ -32,7 +32,8 @@ module IssuePlan
     [("issueではなく、PRである" if issue.key?("pull_request")),
      ("issueが開いていない" unless issue["state"] == "open"),
      ("作者がオーナーではない。オーナーが内容を確かめ、自分のissueとして書き直す" unless issue.dig("user", "login") == owner || found?(issue)),
-     ("エラーの種類か場所を、issueから読み取れない" if found?(issue) && error(issue).nil?),
+     ("Reactの中で止まったエラーで、修正が同じエラーを直したかをスクリプトで確かめられない。人が直す" if in_react?(issue)),
+     ("エラーの種類か場所を、issueから読み取れない" if found?(issue) && !in_react?(issue) && error(issue).nil?),
      ("このissueを直すAIのPRが、すでに開いている" if ours.include?("ai/issue-#{issue["number"]}")),
      ("AIが作った、開いているPRが#{ours.size}件ある（#{MAX_PRS}件まで）" if ours.size >= MAX_PRS)].compact
   end
@@ -40,12 +41,16 @@ module IssuePlan
   # A script wrote it, and only the owner can put a label on it or edit it.
   def found?(issue) = issue.dig("user", "login") == BOT && Array(issue["labels"]).any? { |l| l["name"] == FOUND }
 
-  # What ErrorIssues.render wrote
+  # In a test React says this in words, without the number, and names no line of ours.
+  def in_react?(issue) = found?(issue) && issue["body"].to_s.match?(/^内容: Minified React error/)
+
+  # What ErrorIssues.render wrote. A screen has the line itself in place of the method.
   def error(issue)
-    return unless found?(issue)
+    return if !found?(issue) || in_react?(issue)
 
     body = issue["body"].to_s.delete("\r")
-    found = { "class" => body[/^種類: (.+)$/, 1], "method" => body[/^メソッド: (.+)$/, 1], "path" => body[%r{/blob/\h{40}/(\S+)#L\d+$}, 1] }
+    method, code = body[/^メソッド: (.+)$/, 1], body[/^コード: (.+)$/, 1]
+    found = { "class" => body[/^種類: (.+)$/, 1], "path" => body[%r{/blob/\h{40}/(\S+)#L\d+$}, 1] }.merge(code && !method ? { "code" => code } : { "method" => method })
     found if found.values.all?
   end
 

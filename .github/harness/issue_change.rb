@@ -9,6 +9,7 @@
 require "json"
 require "open3"
 require_relative "issue_plan"
+require_relative "screen_errors"
 
 module IssueChange
   MAX_LINES = 300
@@ -56,24 +57,33 @@ module IssueChange
     found.map { |f| "`#{path}`: #{f}" }
   end
 
-  def app_of(error) = error["path"][%r{\A[^/]+/}]
+  # api/ or frontend/app/
+  def app_of(error) = error["path"][%r{\A.+?/(?=src/)}]
 
-  FRAME = %r{\A\s+(?:at (?:async )?(?:new )?(?:(?<name>.*) \()?|❯ (?:(?<name>\S.*) )?)(?<path>\S+?):\d+:\d+\)?\s*\z}
+  FRAME = %r{\A\s+(?:at (?:async )?(?:new )?(?:(?<name>.*) \()?|❯ (?:(?<name>\S.*) )?)(?<path>\S+?):(?<line>\d+):\d+\)?\s*\z}
 
-  # The same class, file and method, taken from the first place in our code, as api/src/report.ts does.
+  # The same class, file and method, taken from the first place in our code, as api/src/report.ts does. For a screen,
+  # the line itself in place of the method, read from the code that the tests ran (root), as screen_errors.rb does.
   # In the log an error is its class and message, and then its places.
-  def reproduced?(error, log)
+  def reproduced?(error, log, root = ".")
     lines = log.gsub(/\e\[[\d;]*m/, "").lines(chomp: true)
     lines.each_index.select { |i| lines[i].match?(/\A#{Regexp.escape(error["class"])}(?::|\z)/) }.any? do |i|
       frames = lines.drop(i + 1).first(200).drop_while { |l| !l.match?(FRAME) }.map { |l| l.match(FRAME) }.take_while(&:itself)
       place = frames.lazy.filter_map { |f| place(f, app_of(error)) }.first
-      place && place[0] == error["path"] && same_name?(place[1], error["method"])
+      next false unless place && place[0] == error["path"]
+
+      error["code"] ? code_at(root, error["path"], place[2]) == error["code"] : same_name?(place[1], error["method"])
     end
+  end
+
+  def code_at(root, path, line)
+    file = File.join(root, path)
+    File.read(file, encoding: "UTF-8").scrub.lines[line - 1].to_s.strip[0, ScreenErrors::MAX_CODE] if File.file?(file) && line.positive?
   end
 
   def place(frame, app)
     file = frame["path"][%r{(?:\A|/#{Regexp.escape(app)})(src/.+)\z}, 1] unless frame["path"].include?("/node_modules/")
-    file && [app + file, frame["name"].to_s[/\A(?:[\w$]+\.)*([A-Za-z_$][\w$]*)(?: \[as .*\])?\z/, 1] || "<anonymous>"]
+    file && [app + file, frame["name"].to_s[/\A(?:[\w$]+\.)*([A-Za-z_$][\w$]*)(?: \[as .*\])?\z/, 1] || "<anonymous>", frame["line"].to_i]
   end
 
   # The bundler adds a number to a name that is used twice.
@@ -141,7 +151,7 @@ module IssueChange
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
     parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
     parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（型チェック、テスト、ビルド。frontendはlintも）が通った。E2Eは、このPRのCIで動く。"
-    parts << "足したテストが、直す前のコードで、issueと同じエラー（種類、ファイル、メソッドが同じ）を起こすことも確かめた。" if plan["error"]
+    parts << "足したテストが、直す前のコードで、issueと同じエラー（種類、ファイル、#{plan["error"]["code"] ? "その行のコード" : "メソッド"}が同じ）を起こすことも確かめた。" if plan["error"]
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
     parts << other_problems(shown)
     "#{parts.join("\n\n")}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"

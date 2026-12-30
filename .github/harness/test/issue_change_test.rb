@@ -108,6 +108,9 @@ class IssueChangeTest < Minitest::Test
     test = ->(path) { change("path" => path, "status" => "A", "before" => nil) }
     refute_empty problems(change, test.("frontend/app/__tests__/x.test.tsx"), plan: error)
     assert_empty problems(change, test.("api/test/x.test.ts"), plan: error)
+    screen = error.merge("error" => { "class" => "TypeError", "code" => "a", "path" => "frontend/app/src/app/page.tsx" })
+    refute_empty problems(change, test.("api/test/x.test.ts"), plan: screen)
+    assert_empty problems(change, test.("frontend/app/__tests__/x.test.tsx"), plan: screen)
   end
 
   # What Vitest printed for a planted bug on 2026-12-29
@@ -155,6 +158,40 @@ class IssueChangeTest < Minitest::Test
   def test_a_number_after_the_name_is_ignored
     named = LOG.sub("at /home/runner/work/a/a/api/src/shop.ts:9:93", "at buy (/home/runner/work/a/a/api/src/shop.ts:9:93)")
     assert reproduced?(named, method: "buy2")
+  end
+
+  # What Vitest printed for planted bugs in a screen on 2026-12-30: while rendering, and in a handler of a click
+  SCREEN_LOG = <<~LOG
+     FAIL  __tests__/planted.test.tsx > render
+    TypeError: Cannot read properties of null (reading 'name')
+     ❯ Child src/app/page.tsx:2:22
+          2|   return <p>{nothing.name}</p>;
+           |                      ^
+     ❯ Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:20
+
+    ⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+    RangeError: a
+     ❯ helper node_modules/x/src/index.js:1:1
+     ❯ click src/app/page.tsx:3:13
+     ❯ executeDispatch node_modules/react-dom/cjs/react-dom-client.development.js:20804:9
+    This error originated in "__tests__/planted.test.tsx" test file.
+  LOG
+
+  # Names are shortened in the deployed screens, so the line itself is compared. It may have moved since the error happened.
+  def test_the_error_of_a_screen_is_the_same_class_file_and_line
+    Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/frontend/app/src/app")
+      File.write("#{root}/frontend/app/src/app/page.tsx", "\n  return <p>{nothing.name}</p>;\n    nothing.go();#{"x" * 300}\n")
+      same = lambda do |cls, code, path = "frontend/app/src/app/page.tsx"|
+        IssueChange.reproduced?({ "class" => cls, "code" => code, "path" => path }, SCREEN_LOG, root)
+      end
+      assert same.("TypeError", "return <p>{nothing.name}</p>;")
+      assert same.("RangeError", "nothing.go();#{"x" * 187}")
+      refute same.("TypeError", "nothing.go();#{"x" * 187}")
+      refute same.("Error", "return <p>{nothing.name}</p>;")
+      refute same.("TypeError", "return <p>{nothing.name}</p>;", "frontend/app/src/app/other.tsx")
+      refute same.("TypeError", "")
+    end
   end
 
   def test_naming_the_error_in_a_test_is_not_enough
@@ -346,6 +383,14 @@ class IssueChangeTest < Minitest::Test
     failed, log, code = run_checks(kind: "不具合の修正", test: "grep -q fixed src/a.ts", error: error)
     assert_equal ["failed=issueと同じエラーの再現", "fixed\n"], [failed, code]
     assert_includes log, "src/a.ts"
+  end
+
+  # The line is read from the code before the fix: that is what the test ran.
+  def test_the_line_of_a_screen_is_read_before_the_fix
+    test = 'grep -q fixed src/a.ts || { echo "TypeError: x"; echo "    at f (/w/api/src/a.ts:1:1)"; false; }'
+    result = ->(code) { run_checks(kind: "不具合の修正", test: test, error: JSON.generate("class" => "TypeError", "code" => code, "path" => "api/src/a.ts")).first }
+    assert_equal "failed=", result.("broken")
+    assert_equal "failed=issueと同じエラーの再現", result.("fixed")
   end
 
   def test_the_checked_code_cannot_write_the_outputs

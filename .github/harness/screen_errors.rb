@@ -8,6 +8,7 @@ module ScreenErrors
   ROOT = "frontend/app/".freeze
   # Each version of the screens has its own source maps to download.
   MAX_COMMITS = 5
+  MAX_CODE = 200
   # error-receiver/src/screen_error.ts has the lists of what a class, a detail, and a screen can be.
   TIME = /\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/
   COUNT = ->(v) { v.is_a?(Integer) && v.positive? }
@@ -49,7 +50,7 @@ module ScreenErrors
   # The line itself tells errors apart: its number moves when something else is edited, and names are shortened in the built files.
   def at(repo, commit, file, line)
     code = repo.line(commit, ROOT + file, line).to_s.strip
-    { "app" => APP, "file" => file, "line" => line, "code" => code[0, 200] } unless code.empty?
+    { "app" => APP, "file" => file, "line" => line, "code" => code[0, MAX_CODE] } unless code.empty?
   end
 
   # Browsers stop at different columns, and each version has other files. The latest one says the rest.
