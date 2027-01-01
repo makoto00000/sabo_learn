@@ -23,6 +23,10 @@ module IssuePlan
   CHECKED = %r{\A(frontend/app/(?!e2e/)|api/)}
   # Plans that change these often describe what is weak today. Claude's answer alone can miss it.
   SENSITIVE = %r{auth|token|session|cookie|google|password|secret|credential|cors|\Asocket-server/|\Aapi/src/(index|login|user)\.ts}i
+  # What Claude answers about its text before it may be shown to everyone.
+  QUESTIONS = %w[permission others_data secrets].freeze
+  # Asked about each problem that stays after the fix.
+  UNFIXED = [*QUESTIONS, "abuse"].freeze
 
   module_function
 
@@ -71,9 +75,25 @@ module IssuePlan
     path.start_with?("/", "..") || path.match?(OFF_LIMITS)
   end
 
-  # Only three clear noes, on a plan that stays away from login, may be shown to everyone.
+  def clear?(answers, questions) = answers.is_a?(Hash) && answers.values_at(*questions).all?("いいえ")
+
+  # Only clear noes, on a plan that stays away from login, may be shown to everyone. Items of not_doing have their own answers.
   def showable?(plan)
-    plan["weak_points"].values.all?("いいえ") && plan["files"].none? { |f| f.match?(SENSITIVE) }
+    clear?(plan["weak_points"], QUESTIONS) && plan["files"].none? { |f| f.match?(SENSITIVE) }
+  end
+
+  # The plan without the items of not_doing that may not be shown.
+  def public(plan)
+    open = plan["not_doing"].select { |i| clear?(i["weak_points"], UNFIXED) && i.values_at("file", "text").none?(SENSITIVE) }
+    plan.merge("not_doing" => open.map { |i| i["text"] }, "hidden_not_doing" => open.size < plan["not_doing"].size)
+  end
+
+  # The items, and a word when some are hidden. nil when there is nothing to say.
+  def not_doing(plan)
+    parts = []
+    parts << yield(plan["not_doing"]) unless plan["not_doing"].empty?
+    parts << "AIの計画に、ここに書いていないものがある。ログインに関係する場所か、脆弱性の話かもしれない。" if plan["hidden_not_doing"]
+    "今回はやらないこと\n\n#{parts.join("\n\n")}" unless parts.empty?
   end
 
   # Why it cannot go on, apart from the questions.
@@ -115,7 +135,7 @@ module IssuePlan
     parts << "## 計画\n\n#{text(plan["summary"])}\n\n種類: #{plan["kind"]}\n\nなぜ: #{text(plan["problem"])}"
     parts << "### 終わりの条件\n\n#{list(plan["done_when"])}" unless plan["done_when"].empty?
     parts << "### 変えるファイル\n\n#{list(files, raw: true)}" unless files.empty?
-    parts << "### 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
+    not_doing(public(plan)) { |items| list(items) }&.then { |t| parts << "### #{t}" }
     "#{parts.join("\n\n")}\n\n[実行ログ](#{run_url})\n"
   end
 
@@ -135,7 +155,7 @@ if $PROGRAM_NAME == __FILE__
     plan = File.file?(args[0]) ? IssuePlan.structured(read.(args[0])) : nil
     error = args[-1].to_s.start_with?("{") ? JSON.parse(args[-1]) : nil
     if command == "go"
-      puts JSON.generate(plan.merge("error" => error)) if IssuePlan.go?(plan, error)
+      puts JSON.generate(IssuePlan.public(plan).merge("error" => error)) if IssuePlan.go?(plan, error)
       exit
     end
     print IssuePlan.render(plan, args.fetch(1), ->(f) { File.exist?(f) }, error)

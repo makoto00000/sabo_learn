@@ -12,6 +12,7 @@ class IssueChangeTest < Minitest::Test
   PAGE = "frontend/app/src/app/login/page.tsx".freeze
   API_TEST = "api/test/shop.test.ts".freeze
   NOES = { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" }.freeze
+  UNFIXED_NOES = NOES.merge("abuse" => "いいえ").freeze
 
   def plan(changes = {})
     { "title" => "使わない欄を消す", "problem" => "使わない欄が残り、読む人が迷う", "summary" => "欄を消す", "kind" => "動作を変えない整理", "done_when" => ["欄がない"], "files" => [PAGE], "not_doing" => ["signup"] }.merge(changes)
@@ -28,7 +29,7 @@ class IssueChangeTest < Minitest::Test
   end
 
   def other(changes = {})
-    { "file" => PAGE, "quote" => "const a = 1;", "happens" => "名前の綴りが違う", "weak_points" => NOES }.merge(changes)
+    { "file" => PAGE, "quote" => "const a = 1;", "happens" => "名前の綴りが違う", "weak_points" => UNFIXED_NOES }.merge(changes)
   end
 
   # The code before the change, as the script reads it.
@@ -247,9 +248,9 @@ class IssueChangeTest < Minitest::Test
   end
 
   def test_another_problem_that_may_be_a_weak_point_is_hidden
-    NOES.each_key do |question|
+    UNFIXED_NOES.each_key do |question|
       %w[はい 分からない].each do |answer|
-        secret = other("happens" => "SECRET", "weak_points" => NOES.merge(question => answer))
+        secret = other("happens" => "SECRET", "weak_points" => UNFIXED_NOES.merge(question => answer))
         safe = shown(result("other_problems" => [other, secret]))
         refute_includes safe.to_s, "SECRET"
         body = IssueChange.pr_body(157, plan, safe, 1)
@@ -260,8 +261,15 @@ class IssueChangeTest < Minitest::Test
     end
   end
 
+  def test_the_body_says_when_something_left_out_is_hidden
+    refute_includes IssueChange.pr_body(157, plan, shown(result), 1), "書いていないもの"
+    body = IssueChange.pr_body(157, plan("not_doing" => [], "hidden_not_doing" => true), shown(result), 1)
+    assert_match(/## 今回はやらないこと\n\n.*書いていないもの/, body)
+    assert_match(/^見つけた別の問題: なし$/, body)
+  end
+
   def test_another_problem_without_all_the_answers_is_hidden
-    [{}, { "permission" => "いいえ" }, nil].each do |answers|
+    [{}, NOES, nil].each do |answers|
       safe = shown(result("other_problems" => [other("happens" => "SECRET", "weak_points" => answers)]))
       refute_includes safe.to_s, "SECRET"
       assert safe["hidden_problems"]
@@ -333,7 +341,8 @@ class IssueChangeTest < Minitest::Test
     schema = JSON.parse(File.read(File.join(ROOT, ".github/harness/issue_change.schema.json")))
     item = schema["properties"]["other_problems"]["items"]
     assert_equal %w[file quote happens weak_points].sort, item["required"].sort
-    [schema, item].each { |s| assert_equal IssueChange::QUESTIONS.sort, s["properties"]["weak_points"]["required"].sort }
+    assert_equal IssuePlan::QUESTIONS.sort, schema["properties"]["weak_points"]["required"].sort
+    assert_equal IssuePlan::UNFIXED.sort, item["properties"]["weak_points"]["required"].sort
   end
 
   # Runs run_checks.sh on a small repository. The "test" is a shell script that greps the code.
