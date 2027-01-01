@@ -7,8 +7,13 @@ export async function addCoin(c: App) {
 
   const prevCoin = await coinOf(c.env.DB, c.get("userId"));
   const next = prevCoin + (Math.trunc(Number(coin)) || 0);
-  await setCoin(c.env.DB, c.get("userId"), next).run();
-  return c.json({ coin: next, prevCoin });
+  // Writes only when it changes, and answers what is saved.
+  const saved = await c.env.DB.prepare(
+    "UPDATE users SET coin = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2 AND coin <> ?1 RETURNING coin",
+  )
+    .bind(next, c.get("userId"))
+    .first<{ coin: number }>();
+  return c.json({ coin: saved!.coin, prevCoin });
 }
 
 export const coinOf = async (db: D1Database, userId: number) =>
