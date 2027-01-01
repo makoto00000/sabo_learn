@@ -63,6 +63,13 @@ jobs:
     outputs:
       changes: ${{ steps.plan.outputs.changes }}
     steps:
+      # A workflow that may start others could ask for this too, and no approval is asked for any more.
+      - name: Only the owner may remove everything
+        if: ${{ inputs.destroy && github.triggering_actor != github.repository_owner }}
+        run: |
+          echo "::error::すべてを消せるのは、オーナーが動かしたときだけ"
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -118,6 +125,13 @@ jobs:
     # Its secrets are given only to develop. Pull requests cannot read them.
     environment: cloudflare
     steps:
+      # A workflow that may start others could ask for this too, and no approval is asked for any more.
+      - name: Only the owner may remove everything
+        if: ${{ inputs.destroy && github.triggering_actor != github.repository_owner }}
+        run: |
+          echo "::error::すべてを消せるのは、オーナーが動かしたときだけ"
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

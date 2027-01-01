@@ -2,11 +2,13 @@ name: Error to Issue
 
 # Once an hour, reads the errors that error-receiver saved and files an issue for each new one.
 # A script decides everything (.github/harness/error_issues.rb); no AI takes part.
+# Then it has the AI work on one of them (issue_plan.yml), when the variable AI_AUTO_START is "true".
+# To stop that, remove the variable: Settings > Secrets and variables > Actions > Variables
 # An error of the screens comes as numbers in the built files. Source maps lead them back to the source.
 # Until ERROR_RECEIVER_URL is set, which infra/setup.sh does after the first deploy, it does nothing.
 #
-# To see what it would file:   gh workflow run error_issues.yml
-# To file without waiting:     gh workflow run error_issues.yml -f post=true
+# To see what it would file and start:   gh workflow run error_issues.yml
+# To do it without waiting:              gh workflow run error_issues.yml -f post=true
 
 on:
   schedule:
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       post:
-        description: File the issues
+        description: File the issues, and have the AI start on one
         type: boolean
         default: false
 
@@ -85,3 +87,39 @@ jobs:
           options=()
           if [ "$POST" = "true" ]; then options=(--post); fi
           ruby .github/harness/error_issues.rb "$RUNNER_TEMP/errors.json" "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Starting workflows is a strong permission, so it is only here. This job sees neither what the receiver answered
+  # nor a secret, and the script starts only issue_plan.yml.
+  # GitHub does not start a workflow for a label that a workflow puts on. This way is an exception:
+  # https://docs.github.com/en/actions/concepts/security/github_token
+  start:
+    needs: file
+    if: vars.AI_AUTO_START == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - name: Choose an issue and start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          AI_AUTO_START: ${{ vars.AI_AUTO_START }}
+          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+        run: |
+          set -o pipefail
+          options=()
+          if [ "$POST" = "true" ]; then options=(--post); fi
+          ruby .github/harness/auto_start.rb "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

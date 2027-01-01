@@ -150,6 +150,8 @@ module ErrorIssues
       @issues ||= list("repos/#{@name}/issues?state=all&per_page=100").reject { |i| i["pull_request"] }
     end
 
+    def listed_numbers = list("repos/#{@name}/issues?state=all&per_page=100").map { |i| i["number"] }
+
     def exist?(file) = system("git", "cat-file", "-e", "#{@sha}:#{file}", err: File::NULL)
     def in_history?(commit) = system("git", "merge-base", "--is-ancestor", commit, @sha, err: File::NULL)
     def permalink(file, line, commit) = "https://github.com/#{@name}/blob/#{commit || @sha}/#{file}#L#{line}"
@@ -177,17 +179,17 @@ module ErrorIssues
     def create_issue(title, body)
       return unless @post
 
-      ensure_label
+      ensure_label(LABEL, "b60205", "動いているアプリで起きたエラー")
       fields = { title: title, body: body, labels: [LABEL] }
       JSON.parse(run("gh", "api", "-X", "POST", "repos/#{@name}/issues", "--input", "-", stdin: JSON.generate(fields))).fetch("number")
     end
 
     private
 
-    def ensure_label
-      return if @label ||= list("repos/#{@name}/labels?per_page=100").any? { |l| l["name"] == LABEL }
+    def ensure_label(name, color, description)
+      return if @label ||= list("repos/#{@name}/labels?per_page=100").any? { |l| l["name"] == name }
 
-      fields = { name: LABEL, color: "b60205", description: "動いているアプリで起きたエラー" }
+      fields = { name: name, color: color, description: description }
       run("gh", "api", "-X", "POST", "repos/#{@name}/labels", "--input", "-", stdin: JSON.generate(fields))
       @label = true
     end
@@ -210,5 +212,8 @@ if $PROGRAM_NAME == __FILE__
   post = option == "--post"
   repo = ErrorIssues::Repo.new(ENV.fetch("REPO"), post: post)
   located = ScreenErrors.locate(screens["errors"], repo).merge(full: screens["full"])
-  puts ErrorIssues.summary(ErrorIssues.file(errors, repo, located), total, errors.size, post: post)
+  result = ErrorIssues.file(errors, repo, located)
+  puts ErrorIssues.summary(result, total, errors.size, post: post)
+  # auto_start.rb looks for the new issues in the list.
+  ReportIssue.wait_listed(result[:created].map { |c| c[:number] }.compact, list: -> { repo.listed_numbers }, sleeper: ->(s) { sleep s })
 end
