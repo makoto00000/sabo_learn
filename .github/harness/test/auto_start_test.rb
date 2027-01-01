@@ -149,6 +149,14 @@ class AutoStartTest < Minitest::Test
   end
 
   # A person who puts the label on during the run must wait, and is then told about the open pull request.
+  # 2027-01-01: the first automatic start (#231) ended at once. claude-code-action refuses a run that a bot started.
+  def test_claude_runs_when_the_start_was_automatic
+    { "issue_plan" => "plan", "issue_attempt" => "edit" }.each do |name, job|
+      step = workflow(name)["jobs"][job]["steps"].find { |s| s["uses"].to_s.start_with?("anthropics/claude-code-action@") }
+      assert_equal "github-actions[bot]", step["with"]["allowed_bots"], name
+    end
+  end
+
   def test_a_start_by_hand_waits_for_an_automatic_one
     assert_includes workflow("issue_plan")["concurrency"]["group"], "github.event.label.name || (inputs.post && 'ai-implement') || github.ref"
   end

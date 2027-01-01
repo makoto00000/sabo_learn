@@ -127,6 +127,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # Who error_issues.yml starts it as. The action refuses every other bot.
+          allowed_bots: "github-actions[bot]"
           prompt: ${{ steps.cfg.outputs.prompt }}
           settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
           claude_args: >-
