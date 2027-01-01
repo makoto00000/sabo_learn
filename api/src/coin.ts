@@ -7,13 +7,13 @@ export async function addCoin(c: App) {
 
   const prevCoin = await coinOf(c.env.DB, c.get("userId"));
   const next = prevCoin + (Math.trunc(Number(coin)) || 0);
-  // Writes only when it changes, and answers what is saved.
+  // Writes only when it changes, and answers what is saved. No row comes back when the user already has `next` coins.
   const saved = await c.env.DB.prepare(
     "UPDATE users SET coin = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2 AND coin <> ?1 RETURNING coin",
   )
     .bind(next, c.get("userId"))
     .first<{ coin: number }>();
-  return c.json({ coin: saved!.coin, prevCoin });
+  return c.json({ coin: saved ? saved.coin : next, prevCoin });
 }
 
 export const coinOf = async (db: D1Database, userId: number) =>

@@ -46,6 +46,14 @@ it.each([
   expect((await user()).updated_at).not.toBe(LONG_AGO);
 });
 
+it.each(['{"coin":0}', '{"coin":0.5}', '{"coin":"a"}'])("answers the coins the user has when none are added: %s", async (body) => {
+  const before = await user();
+  const response = await send("PUT", "/coin", body);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ coin: 5000, prevCoin: 5000 });
+  expect(await user()).toEqual(before);
+});
+
 it("takes no coins when the purchase cannot be saved", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   await env.DB.exec("CREATE TRIGGER broken BEFORE INSERT ON music_purchases BEGIN SELECT RAISE(ABORT, 'secret'); END");
