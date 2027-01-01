@@ -8,7 +8,7 @@ run-name: "Issue to PR #${{ github.event.issue.number || inputs.issue_number }}"
 #   open_pr    a script inspects the change again and opens the pull request; a person merges it
 #   report     comments on the issue and takes the label off
 # To run it again, edit the issue and put the label on again.
-# An issue that error_issues.yml filed goes the same way, and its fix needs a test that makes the same error without the fix.
+# An issue that error_issues.yml filed goes the same way, without a label when AI_AUTO_START is on. Its fix needs a test that makes the same error without the fix.
 #
 # To try a changed harness without a comment or a pull request:
 #   gh workflow run issue_plan.yml --ref <branch> -f issue_number=157
@@ -33,7 +33,8 @@ permissions:
 
 concurrency:
   # The label is part of the group: another label must not wait for or replace a run.
-  group: issue-plan-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event.label.name || github.ref }}
+  # A start by error_issues.yml is in the group of ai-implement, so that two never work on one issue at once.
+  group: issue-plan-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event.label.name || (inputs.post && 'ai-implement') || github.ref }}
   cancel-in-progress: false
 
 env:
