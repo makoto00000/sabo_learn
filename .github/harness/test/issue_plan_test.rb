@@ -20,7 +20,11 @@ class IssuePlanTest < Minitest::Test
 
   def plan(changes = {})
     { "title" => "使わない欄を消す", "problem" => "使わない欄が残り、読む人が迷う", "summary" => "欄を消す", "kind" => "動作を変えない整理", "questions" => [], "done_when" => ["欄がない"],
-      "files" => ["frontend/app/a.tsx"], "not_doing" => ["signup"], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
+      "files" => ["frontend/app/a.tsx"], "not_doing" => [left("signup")], "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ" } }.merge(changes)
+  end
+
+  def left(text, changes = {})
+    { "text" => text, "file" => "", "weak_points" => { "permission" => "いいえ", "others_data" => "いいえ", "secrets" => "いいえ", "abuse" => "いいえ" } }.merge(changes)
   end
 
   def render(changes = {}) = IssuePlan.render(plan(changes), "https://run", ->(f) { f == "frontend/app/a.tsx" })
@@ -167,7 +171,7 @@ class IssuePlanTest < Minitest::Test
   # The comment is public.
   def assert_hidden(changes)
     text = render({ "summary" => "SECRET", "questions" => [{ "question" => "SECRET", "why" => "SECRET" }], "done_when" => ["SECRET"],
-                    "not_doing" => ["SECRET"], "kind" => "機能の追加" }.merge(changes))
+                    "not_doing" => [left("SECRET")], "kind" => "機能の追加" }.merge(changes))
     refute_includes text, "SECRET"
     refute_includes text, "機能の追加"
     assert_includes text, "手元"
@@ -186,6 +190,57 @@ class IssuePlanTest < Minitest::Test
       assert_hidden("files" => ["frontend/app/a.tsx", f])
     end
     refute_includes render("files" => ["frontend/app/src/app/login/page.tsx"]), "手元"
+  end
+
+  # What is left as it is stays a problem after the fix, so each item is judged on its own, with one more question.
+  # The plan goes to the logs and the pull request, so a hidden item must not be in it either.
+  # LEAK, not SECRET: that word alone hides an item.
+  def assert_left_out(item)
+    changed = plan("not_doing" => [left("OPEN"), item])
+    assert IssuePlan.go?(changed)
+    [IssuePlan.render(changed, "https://run", ->(_) { true }), IssuePlan.public(changed).to_s].each do |text|
+      refute_includes text, "LEAK"
+      assert_includes text, "OPEN"
+    end
+    assert_includes IssuePlan.render(changed, "https://run", ->(_) { true }), "書いていないもの"
+    assert IssuePlan.public(changed)["hidden_not_doing"]
+  end
+
+  def test_an_item_left_out_is_hidden_unless_all_its_answers_are_no
+    answers = left("x")["weak_points"]
+    answers.keys.product(%w[はい 分からない]).each { |key, answer| assert_left_out(left("LEAK", "weak_points" => answers.merge(key => answer))) }
+    [answers.reject { |k, _| k == "abuse" }, {}, nil].each { |few| assert_left_out(left("LEAK", "weak_points" => few)) }
+    assert_left_out("LEAK")
+  end
+
+  def test_an_item_about_login_is_hidden_whatever_the_answers_are
+    assert_left_out(left("LEAK", "file" => "api/src/user.ts"))
+    assert_left_out(left("LEAK cookie"))
+  end
+
+  def test_nothing_is_said_when_no_item_is_hidden
+    refute_includes render, "書いていないもの"
+    assert_equal [["signup"], false], IssuePlan.public(plan).values_at("not_doing", "hidden_not_doing")
+    refute_includes render("not_doing" => []), "今回はやらないこと"
+  end
+
+  # Runs the command as the workflow does.
+  def test_the_go_command_prints_no_hidden_item
+    Tempfile.create do |f|
+      f.write(JSON.generate([{ "type" => "result", "structured_output" => plan("not_doing" => [left("LEAK", "weak_points" => {})]) }]))
+      f.flush
+      out = IO.popen(["ruby", File.join(ROOT, ".github/harness/issue_plan.rb"), "go", f.path, ""], &:read)
+      assert_equal [[], true], JSON.parse(out).values_at("not_doing", "hidden_not_doing")
+      refute_includes out, "LEAK"
+    end
+  end
+
+  def test_the_schema_asks_what_the_script_reads
+    schema = JSON.parse(File.read(File.join(ROOT, ".github/harness/issue_plan.schema.json")))["properties"]
+    item = schema["not_doing"]["items"]
+    assert_equal IssuePlan::QUESTIONS.sort, schema["weak_points"]["required"].sort
+    assert_equal %w[file text weak_points], item["required"].sort
+    assert_equal IssuePlan::UNFIXED.sort, item["properties"]["weak_points"]["required"].sort
   end
 
   def test_it_does_not_ask_for_answers_when_they_would_not_help

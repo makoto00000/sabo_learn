@@ -23,10 +23,34 @@
     },
     "done_when": { "type": "array", "items": { "type": "string" }, "description": "何がどうなれば終わりか。確かめられる形で書く" },
     "files": { "type": "array", "items": { "type": "string" }, "description": "変えるファイルの、リポジトリの中の相対パス" },
-    "not_doing": { "type": "array", "items": { "type": "string" }, "description": "近くにあるが、今回は変えないこと" },
+    "not_doing": {
+      "type": "array",
+      "description": "近くにあるが、今回は変えないこと。1つずつ分けて書く。なければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "file", "weak_points"],
+        "properties": {
+          "text": { "type": "string", "description": "何を変えないか。1文" },
+          "file": { "type": "string", "description": "その場所があるファイル。リポジトリの一番上からのパス。1つに決まらなければ空" },
+          "weak_points": {
+            "type": "object",
+            "description": "変えずに残すことで、今のコードの次のことが残るか。文に書いたことだけでなく、その場所の今の動作で答える",
+            "additionalProperties": false,
+            "required": ["permission", "others_data", "secrets", "abuse"],
+            "properties": {
+              "permission": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "ログインや権限の確認に、足りないところや抜けがあること" },
+              "others_data": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること" },
+              "secrets": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること" },
+              "abuse": { "type": "string", "enum": ["はい", "いいえ", "分からない"], "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」" }
+            }
+          }
+        }
+      }
+    },
     "weak_points": {
       "type": "object",
-      "description": "上の欄のどこかに、今のコードの次のことを1か所でも書いたか",
+      "description": "not_doingのほかの欄のどこかに、今のコードの次のことを1か所でも書いたか",
       "additionalProperties": false,
       "required": ["permission", "others_data", "secrets"],
       "properties": {

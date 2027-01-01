@@ -19,8 +19,6 @@ module IssueChange
   CASES = /^\s*(?:it|test)\b/
   CHECKS = /\bexpect\b/
 
-  QUESTIONS = %w[permission others_data secrets].freeze
-
   TYPES = { "不具合の修正" => "fix", "動作を変えない整理" => "refactor" }.freeze
 
   module_function
@@ -117,16 +115,14 @@ module IssueChange
   # What may be shown to everyone. Anything but clear noes hides the text and leaves the last question to a person.
   # The block gives the code of a file before the change, or nil.
   def shown(result, &before)
-    unless result && clear?(result["weak_points"])
+    unless result && IssuePlan.clear?(result["weak_points"], IssuePlan::QUESTIONS)
       return { "summary" => nil, "unverified" => [], "other_problems" => [], "hidden_problems" => true }
     end
 
     all = result["other_problems"]
-    open = all.select { |o| clear?(o["weak_points"]) && !o["file"].match?(IssuePlan::SENSITIVE) }.filter_map { |o| other_problem(o, before) }
+    open = all.select { |o| IssuePlan.clear?(o["weak_points"], IssuePlan::UNFIXED) && !o["file"].match?(IssuePlan::SENSITIVE) }.filter_map { |o| other_problem(o, before) }
     { "summary" => result["summary"], "unverified" => result["unverified"], "other_problems" => open, "hidden_problems" => open.size < all.size }
   end
-
-  def clear?(answers) = answers.is_a?(Hash) && answers.values_at(*QUESTIONS).all?("いいえ")
 
   # A made-up problem usually points at a line that is not there.
   def other_problem(other, before)
@@ -149,7 +145,7 @@ module IssueChange
     parts = ["## なぜ\n\n#{line(plan["problem"])}\n\nissue ##{number} をAIが直した。マージするかは、人が差分を見て決める。\n\nCloses ##{number}",
              "## 変更したこと\n\n#{line(shown["summary"] || plan["summary"])}\n\n種類: #{plan["kind"]}",
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
-    parts << "## 今回はやらないこと\n\n#{list(plan["not_doing"])}" unless plan["not_doing"].empty?
+    IssuePlan.not_doing(plan) { |items| list(items) }&.then { |t| parts << "## #{t}" }
     parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（型チェック、テスト、ビルド。frontendはlintも）が通った。E2Eは、このPRのCIで動く。"
     parts << "足したテストが、直す前のコードで、issueと同じエラー（種類、ファイル、#{plan["error"]["code"] ? "その行のコード" : "メソッド"}が同じ）を起こすことも確かめた。" if plan["error"]
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
