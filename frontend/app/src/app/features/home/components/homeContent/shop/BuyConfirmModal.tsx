@@ -25,6 +25,8 @@ export default function BuyConfirmModal({
 
   const { isLoading, handleIsLoading } = useLoading();
 
+  const selectedItem = itemType === "background" ? wallpaper : music;
+
   const buyItemAction = async (itemId: number) => {
     handleIsLoading(true);
 
@@ -149,7 +151,8 @@ export default function BuyConfirmModal({
           </div>
           {isLackCoin() && (
             <div className={styles.warning}>
-              「{music!.title}」を買うには、所持コインが不足しています
+              {selectedItem && `「${selectedItem.title}」を買うには、`}
+              所持コインが不足しています
             </div>
           )}
         </div>
