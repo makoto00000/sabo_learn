@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { createRef } from "react";
 import { getCurrentUser, getMusics, getWallpapers } from "@/app/utils/api";
+import ErrorPage from "@/app/error/page";
 import NotFound from "@/app/not-found/page";
 
 async function userOr(elsewhere: "/login" | "/lp") {
@@ -78,7 +79,7 @@ export const router = createRouter({
   defaultGcTime: 0,
   scrollRestoration: true,
   defaultNotFoundComponent: NotFound,
-  defaultErrorComponent: () => <h1>An unexpected error has occurred.</h1>,
+  defaultErrorComponent: ErrorPage,
 });
 
 declare module "@tanstack/react-router" {
