@@ -22,6 +22,14 @@ module FoundIssuesCheck
     "issueが見つからない: #{missing.map { |n| "##{n}" }.join(", ")}" unless missing.empty?
   end
 
+  # The body as it is now. The event holds the one from when the run was made, and a run that waits for an
+  # approval starts long after that.
+  def body(repo, number)
+    out, err, status = Open3.capture3("gh", "api", "repos/#{repo}/pulls/#{number}", "--jq", ".body // \"\"")
+    abort "::error::##{number} の本文を読めなかった: #{err.strip}" unless status.success?
+    out.force_encoding("UTF-8")
+  end
+
   # A pull request has an issue number too, but it is not an issue.
   def issue?(repo, number)
     out, err, status = Open3.capture3("gh", "api", "repos/#{repo}/issues/#{number}", "--jq", "has(\"pull_request\")")
@@ -34,7 +42,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   repo = ENV.fetch("REPO")
-  error = FoundIssuesCheck.error(ENV.fetch("BODY").dup.force_encoding("UTF-8")) { |n| FoundIssuesCheck.issue?(repo, n) }
+  error = FoundIssuesCheck.error(FoundIssuesCheck.body(repo, ENV.fetch("NUMBER"))) { |n| FoundIssuesCheck.issue?(repo, n) }
   abort "::error::#{error}" if error
   puts "OK"
 end

@@ -1,5 +1,7 @@
 # 2026-12-22: "nothing found" and "forgot to report" looked the same, so every pull request must say which.
 require "minitest/autorun"
+require "open3"
+require "tmpdir"
 require "yaml"
 require_relative "../found_issues_check"
 require_relative "../ci_results"
@@ -61,6 +63,38 @@ class FoundIssuesCheckTest < Minitest::Test
   def test_the_workflow_runs_again_when_the_body_is_edited
     wf = YAML.safe_load(File.read(File.join(ROOT, ".github/workflows/found_issues_check.yml")))
     assert_includes wf[true]["pull_request"]["types"], "edited"
-    assert_equal({ "contents" => "read", "issues" => "read" }, wf["permissions"])
+    assert_equal({ "contents" => "read", "issues" => "read", "pull-requests" => "read" }, wf["permissions"])
+  end
+
+  # Runs the script with a gh that answers what is given here.
+  def run_check(pull:, ok: true)
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/body", pull)
+      File.write("#{dir}/gh", <<~SH)
+        #!/bin/sh
+        case "$2" in
+          repos/a/b/pulls/223) cat "#{dir}/body"; exit #{ok ? 0 : 1} ;;
+          repos/a/b/issues/224) echo false ;;
+          *) echo "unexpected: $*" >&2; exit 1 ;;
+        esac
+      SH
+      File.chmod(0o755, "#{dir}/gh")
+      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "REPO" => "a/b", "NUMBER" => "223", "BODY" => nil }
+      out, status = Open3.capture2e(env, "ruby", File.join(ROOT, ".github/harness/found_issues_check.rb"))
+      [status.success?, out]
+    end
+  end
+
+  # 2027-01-01, #223: a run that waited for an approval judged the body from before the numbers were written.
+  def test_the_body_is_read_now_and_not_from_the_event
+    wf = File.read(File.join(ROOT, ".github/workflows/found_issues_check.yml"))
+    assert_includes wf, "NUMBER: ${{ github.event.pull_request.number }}"
+    refute_includes wf, "pull_request.body"
+
+    assert run_check(pull: "見つけた別の問題: #224\n")[0]
+    refute run_check(pull: "見つけた別の問題:\n")[0]
+    passed, out = run_check(pull: "見つけた別の問題: なし\n", ok: false)
+    refute passed
+    assert_match(/本文を読めなかった/, out)
   end
 end
