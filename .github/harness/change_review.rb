@@ -1,6 +1,7 @@
 # Judges what another Claude said about a change that passed the checks (.github/workflows/issue_attempt.yml).
 #   change_review.rb judge EXECUTION.json OUT_DIR   prints verdict=pass|back|stop and why=. Writes review.json, and review.md for the next attempt
 #   change_review.rb section REVIEW.json            prints the part of the pull request body
+#   change_review.rb found REVIEW.json SHOWN.json   prints SHOWN.json with the problems from before that the reviewer found
 # pass: no heavy finding. back: the next attempt gets the findings. stop: a person has to look.
 require "json"
 require "fileutils"
@@ -26,10 +27,13 @@ module ChangeReview
     end
 
     open = light.filter_map { |f| show(f, code) }
-    done(heavy.empty? ? "pass" : "back", [], "heavy" => shown, "light" => open, "hidden" => open.size < light.size, "existing" => Array(answer["existing_problems"]).size)
+    all = Array(answer["existing_problems"])
+    existing = all.filter_map { |p| show(p, code)&.slice("place", "happens") if p.is_a?(Hash) }
+    done(heavy.empty? ? "pass" : "back", [], "heavy" => shown, "light" => open, "hidden" => open.size < light.size,
+                                             "existing" => existing, "existing_hidden" => all.size - existing.size)
   end
 
-  def done(verdict, why, rest = {}) = { "verdict" => verdict, "why" => why, "heavy" => [], "light" => [], "hidden" => false, "existing" => 0 }.merge(rest)
+  def done(verdict, why, rest = {}) = { "verdict" => verdict, "why" => why, "heavy" => [], "light" => [], "hidden" => false, "existing" => [], "existing_hidden" => 0 }.merge(rest)
 
   # Why the answer of a lens cannot be used, or nil.
   def unusable(lens)
@@ -69,8 +73,15 @@ module ChangeReview
     parts = ["## 審査\n\n別のAIが、決まった#{LENSES.size}つの観点（#{LENSES.values.join("、")}）で審査し、差し戻す指摘（CriticalとMajor）はなかった。"]
     parts << "軽い指摘:\n\n#{done["light"].map { |f| item(f) }.join("\n")}" unless done["light"].empty?
     parts << "軽い指摘の中に、ここに載せていないものがある。脆弱性の話かもしれないか、書かれた行が見つからなかった。" if done["hidden"]
-    parts << "この変更とは関係なく、前からある問題を#{done["existing"]}件挙げた。中身は公開していない。" if done["existing"].positive?
+    parts << "この変更とは関係なく、前からある問題のうち、#{done["existing_hidden"]}件はここに載せていない。脆弱性の話かもしれないか、書かれた行が見つからなかった。" if done["existing_hidden"].positive?
     parts.join("\n\n")
+  end
+
+  # Both are problems apart from the issue, and a person decides about them in one place.
+  def found(done, shown)
+    places = shown["other_problems"].map { |o| o["place"] }
+    shown.merge("other_problems" => shown["other_problems"] + done["existing"].reject { |e| places.include?(e["place"]) },
+                "hidden_problems" => shown["hidden_problems"] || done["existing_hidden"].positive?)
   end
 end
 
@@ -85,6 +96,7 @@ if $PROGRAM_NAME == __FILE__
     File.write("#{args[1]}/review.md", ChangeReview.for_the_next(done)) if done["verdict"] == "back"
     puts "verdict=#{done["verdict"]}", "why=#{done["why"].join("。")}"
   when "section" then puts ChangeReview.section(JSON.parse(File.read(args.fetch(0), encoding: "UTF-8")))
-  else abort "usage: change_review.rb judge|section"
+  when "found" then puts JSON.generate(ChangeReview.found(*args.first(2).map { |path| JSON.parse(File.read(path, encoding: "UTF-8")) }))
+  else abort "usage: change_review.rb judge|section|found"
   end
 end

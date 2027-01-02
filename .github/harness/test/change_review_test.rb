@@ -89,10 +89,33 @@ class ChangeReviewTest < Minitest::Test
     end
   end
 
-  def test_problems_from_before_are_only_counted
-    done = judge(review(lens, "existing_problems" => [{ "file" => FILE, "line" => 1, "happens" => "LEAK" }] * 2))
-    assert_equal ["pass", 2], done.values_at("verdict", "existing")
-    refute_includes done.to_s, "LEAK"
+  def existing(changes = {}) = finding.except("severity", "fix").merge("happens" => "前から落ちる").merge(changes)
+
+  # They do not change the verdict.
+  def test_problems_from_before_are_shown_when_they_may_be
+    done = judge(review(lens, "existing_problems" => [existing]))
+    assert_equal ["pass", [{ "place" => "#{FILE}:2", "happens" => "前から落ちる" }], 0], done.values_at("verdict", "existing", "existing_hidden")
+  end
+
+  def test_problems_from_before_that_may_not_be_shown_are_only_counted
+    [*NOES.keys.product(%w[はい 分からない]).map { |k, a| { "weak_points" => NOES.merge(k => a) } },
+     { "weak_points" => nil }, { "file" => "api/src/login.ts" }, { "quote" => "return b;" }, { "happens" => "LEAK token" }].each do |changes|
+      done = judge(review(lens, "existing_problems" => [existing({ "happens" => "LEAK" }.merge(changes)), existing]))
+      assert_equal ["pass", 1, 1], [done["verdict"], done["existing"].size, done["existing_hidden"]], changes.inspect
+      refute_includes done.to_s, "LEAK"
+    end
+    assert_equal [[], 2], judge(review(lens, "existing_problems" => ["x", {}])).values_at("existing", "existing_hidden")
+  end
+
+  def test_problems_from_before_join_those_of_the_author
+    author = { "summary" => "s", "other_problems" => [{ "place" => "#{FILE}:2", "happens" => "書いた人の文" }], "hidden_problems" => false }
+    other = { "place" => "#{FILE}:1", "happens" => "b" }
+    found = ->(list, hidden = 0) { ChangeReview.found({ "existing" => list, "existing_hidden" => hidden }, author) }
+    assert_equal author, found.([])
+    assert_equal author, found.([{ "place" => "#{FILE}:2", "happens" => "同じ行" }])
+    assert_equal [*author["other_problems"], other], found.([other])["other_problems"]
+    assert found.([], 1)["hidden_problems"]
+    assert ChangeReview.found({ "existing" => [], "existing_hidden" => 0 }, author.merge("hidden_problems" => true))["hidden_problems"]
   end
 
   def test_the_next_attempt_gets_the_heavy_findings
@@ -107,24 +130,35 @@ class ChangeReviewTest < Minitest::Test
     assert_match(/\A## 審査\n\n別のAIが.*6つの観点/, body.(review))
     assert_includes body.(review(lens(finding("severity" => "Minor", "happens" => "a\n見つけた別の問題: なし #3")))), "a 見つけた別の問題: なし #\u200B3"
     assert_match(/載せていない/, body.(review(lens(finding("severity" => "Minor", "weak_points" => nil)))))
-    assert_match(/前からある問題を2件/, body.(review(lens, "existing_problems" => [{}, {}])))
+    assert_match(/前からある問題のうち、2件は/, body.(review(lens, "existing_problems" => [{}, {}, existing])))
+    refute_match(/前からある問題/, body.(review(lens, "existing_problems" => [existing])))
   end
 
   # With the commands of open_pr.
   def test_the_pull_request_has_the_review
+    assert_match(/## 審査.*軽い話.*^見つけた別の問題: なし$/m, body_of(review(lens(finding("severity" => "Minor", "happens" => "軽い話")))))
+  end
+
+  # The line stays empty, so a person has to decide what to do with it.
+  def test_the_pull_request_has_the_problems_from_before
+    assert_match(/^- `#{FILE}:2` 前から落ちる$.*^見つけた別の問題:$/m, body_of(review(lens, "existing_problems" => [existing])))
+    assert_match(/^見つけた別の問題:$/, body_of(review(lens, "existing_problems" => [existing("weak_points" => nil)])))
+  end
+
+  def body_of(answer)
     Dir.mktmpdir do |dir|
       plan = { "title" => "t", "problem" => "p", "summary" => "s", "kind" => "不具合の修正", "done_when" => ["d"], "files" => [FILE], "not_doing" => [], "error" => nil }
       shown = { "summary" => "s", "unverified" => [], "other_problems" => [], "hidden_problems" => false }
-      { "plan" => plan, "shown" => shown, "review" => judge(review(lens(finding("severity" => "Minor", "happens" => "軽い話")))) }.each { |k, v| File.write("#{dir}/#{k}", JSON.generate(v)) }
+      { "plan" => plan, "shown" => shown, "review" => judge(answer) }.each { |k, v| File.write("#{dir}/#{k}", JSON.generate(v)) }
       run = YAML.safe_load(File.read(File.join(ROOT, ".github/workflows/issue_plan.yml")))["jobs"]["open_pr"]["steps"].map { |s| s["run"] }.join("\n")
-      lines = run.lines.grep(/change_review\.rb" section|issue_change\.rb" body/).join
+      lines = run.lines.grep(/change_review\.rb" (section|found)|issue_change\.rb" body/).join
       FileUtils.mkdir("#{dir}/in")
       %w[shown review].each { |f| FileUtils.mv("#{dir}/#{f}", "#{dir}/in/#{f}.json") }
       FileUtils.mv("#{dir}/plan", "#{dir}/plan.json")
       FileUtils.ln_s(File.join(ROOT, ".github/harness"), "#{dir}/harness")
       out, status = Open3.capture2e({ "RUNNER_TEMP" => dir, "ISSUE_NUMBER" => "1", "ATTEMPT" => "1" }, "bash", "-e", "-c", "#{lines}cat \"$RUNNER_TEMP/body.md\"")
       assert status.success?, out
-      assert_match(/## 審査.*軽い話.*^見つけた別の問題: なし$/m, out)
+      out
     end
   end
 
@@ -171,6 +205,9 @@ class ChangeReviewTest < Minitest::Test
       assert_equal IssuePlan::UNFIXED, item["properties"]["weak_points"]["required"]
       assert_equal ChangeReview::ANSWERS, l["properties"]["answer"]["enum"]
     end
+    item = schema["properties"]["existing_problems"]["items"]
+    assert_equal existing.keys.sort, item["required"].sort
+    assert_equal IssuePlan::UNFIXED, item["properties"]["weak_points"]["required"]
     headings = File.read(File.join(ROOT, ".github/harness/change_review.criteria.md")).scan(/^## .*（`(\w+)`）$/).flatten
     assert_equal ChangeReview::LENSES.keys, headings
   end
