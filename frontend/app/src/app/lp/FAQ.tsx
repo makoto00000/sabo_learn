@@ -37,8 +37,13 @@ export default function FAQ() {
     <div className={styles.faq}>
       {faqs.map((faq, index) => (
         <div key={index} className={styles.faqItem}>
-          <div className={styles.question} onClick={() => toggleFAQ(index)}>
-            <div className={styles.questionText}>{faq.question}</div>
+          <button
+            type="button"
+            className={styles.question}
+            aria-expanded={openIndexes.includes(index)}
+            onClick={() => toggleFAQ(index)}
+          >
+            <span className={styles.questionText}>{faq.question}</span>
             <Image
               className={`${styles.triangleIcon} ${
                 openIndexes.includes(index)
@@ -48,9 +53,9 @@ export default function FAQ() {
               src="/lp/triangle.png"
               width={30}
               height={16}
-              alt="triangle icon"
+              alt=""
             />
-          </div>
+          </button>
           <div
             className={`${styles.answer} ${
               openIndexes.includes(index) ? styles.open : styles.close
