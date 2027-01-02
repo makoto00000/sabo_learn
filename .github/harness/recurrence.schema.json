@@ -1,0 +1,216 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "mistake",
+  "others",
+  "choice",
+  "reason",
+  "files",
+  "existing_rule",
+  "new_rule",
+  "weak_points"
+ ],
+ "properties": {
+  "mistake": {
+   "type": "string",
+   "description": "原因になった誤り。ほかの場所でも起こせる形で、1文"
+  },
+  "others": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "file",
+     "line",
+     "why"
+    ],
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "パス"
+     },
+     "line": {
+      "type": "integer"
+     },
+     "why": {
+      "type": "string",
+      "description": "なぜ同じ誤りか。1文"
+     }
+    }
+   },
+   "description": "直した場所のほかにある、同じ誤り。なければ空"
+  },
+  "choice": {
+   "type": "string",
+   "enum": [
+    "ルールにしない",
+    "既存のルールを有効にする",
+    "ルールを自作する"
+   ]
+  },
+  "reason": {
+   "type": "string",
+   "description": "なぜそれを選んだか。1〜3文"
+  },
+  "files": {
+   "type": "string",
+   "enum": [
+    "src/**/*.tsx",
+    "src/**/*.{ts,tsx}"
+   ],
+   "description": "ルールをかけるファイル"
+  },
+  "existing_rule": {
+   "anyOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "name",
+      "options"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "一覧にある名前"
+      },
+      "options": {
+       "type": "string",
+       "description": "設定。JSONの配列。なければ []"
+      }
+     }
+    }
+   ]
+  },
+  "new_rule": {
+   "anyOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "name",
+      "code",
+      "valid",
+      "invalid"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "英小文字とハイフン。local/ は付けない"
+      },
+      "code": {
+       "type": "string",
+       "description": "ルールのESモジュール"
+      },
+      "valid": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "filename",
+         "code"
+        ],
+        "properties": {
+         "filename": {
+          "type": "string",
+          "description": "例のファイル名"
+         },
+         "code": {
+          "type": "string",
+          "description": "コード"
+         }
+        }
+       },
+       "description": "違反しない例"
+      },
+      "invalid": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "filename",
+         "code",
+         "errors"
+        ],
+        "properties": {
+         "filename": {
+          "type": "string",
+          "description": "例のファイル名"
+         },
+         "code": {
+          "type": "string",
+          "description": "コード"
+         },
+         "errors": {
+          "type": "integer",
+          "description": "出る違反の数"
+         }
+        }
+       },
+       "description": "違反する例"
+      }
+     }
+    }
+   ]
+  },
+  "weak_points": {
+   "type": "object",
+   "description": "答えの文章やコードは、次のことに当たるか",
+   "additionalProperties": false,
+   "required": [
+    "permission",
+    "others_data",
+    "secrets",
+    "abuse"
+   ],
+   "properties": {
+    "permission": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "ログインや権限の確認に、足りないところや抜けがあること"
+    },
+    "others_data": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+    },
+    "secrets": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+    },
+    "abuse": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+    }
+   }
+  }
+ }
+}
