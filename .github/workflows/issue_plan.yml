@@ -236,7 +236,8 @@ jobs:
           problems=$(ruby "$RUNNER_TEMP/harness/issue_change.rb" inspect "$RUNNER_TEMP/plan.json")
           if [ -n "$problems" ]; then echo "::error::The change does not pass the inspection"; echo "$problems"; exit 1; fi
           ruby "$RUNNER_TEMP/harness/change_review.rb" section "$RUNNER_TEMP/in/review.json" > "$RUNNER_TEMP/review.md"
-          ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/in/shown.json" "$ATTEMPT" "$RUNNER_TEMP/review.md" > "$RUNNER_TEMP/body.md"
+          ruby "$RUNNER_TEMP/harness/change_review.rb" found "$RUNNER_TEMP/in/review.json" "$RUNNER_TEMP/in/shown.json" > "$RUNNER_TEMP/found.json"
+          ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/found.json" "$ATTEMPT" "$RUNNER_TEMP/review.md" > "$RUNNER_TEMP/body.md"
           ruby "$RUNNER_TEMP/harness/issue_change.rb" title "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/title"
           { cat "$RUNNER_TEMP/title"; echo; cat "$RUNNER_TEMP/body.md"; printf '\n```diff\n'; git diff --cached; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
 

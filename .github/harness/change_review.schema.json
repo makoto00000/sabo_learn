@@ -734,19 +734,74 @@
     "required": [
      "file",
      "line",
-     "happens"
+     "quote",
+     "happens",
+     "weak_points"
     ],
     "properties": {
      "file": {
       "type": "string",
-      "description": "パス"
+      "description": "リポジトリの一番上からのパス"
      },
      "line": {
       "type": "integer"
      },
+     "quote": {
+      "type": "string",
+      "description": "その行の全体をそのまま。1行だけ"
+     },
      "happens": {
       "type": "string",
       "description": "何をすると、何が起きるか"
+     },
+     "weak_points": {
+      "type": "object",
+      "description": "この指摘の文章は、次のことに当たるか",
+      "additionalProperties": false,
+      "required": [
+       "permission",
+       "others_data",
+       "secrets",
+       "abuse"
+      ],
+      "properties": {
+       "permission": {
+        "type": "string",
+        "enum": [
+         "はい",
+         "いいえ",
+         "分からない"
+        ],
+        "description": "ログインや権限の確認に、足りないところや抜けがあること"
+       },
+       "others_data": {
+        "type": "string",
+        "enum": [
+         "はい",
+         "いいえ",
+         "分からない"
+        ],
+        "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+       },
+       "secrets": {
+        "type": "string",
+        "enum": [
+         "はい",
+         "いいえ",
+         "分からない"
+        ],
+        "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+       },
+       "abuse": {
+        "type": "string",
+        "enum": [
+         "はい",
+         "いいえ",
+         "分からない"
+        ],
+        "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+       }
+      }
      }
     }
    }
