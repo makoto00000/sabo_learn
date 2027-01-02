@@ -4,6 +4,7 @@ import hooks from "eslint-plugin-react-hooks";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import typescript from "typescript-eslint";
+import formControlHasName from "./lint/form-control-has-name.mjs";
 
 // The rules that eslint-config-next had, without those about Next.js
 export default defineConfig([
@@ -29,6 +30,12 @@ export default defineConfig([
       "react-hooks/refs": "off",
       "react-hooks/set-state-in-effect": "off",
     },
+  },
+  // Made from mistakes that were fixed once. docs/harness-log.md says from which.
+  {
+    files: ["src/**/*.tsx"],
+    plugins: { local: { rules: { "form-control-has-name": formControlHasName } } },
+    rules: { "local/form-control-has-name": "error" },
   },
   globalIgnores(["dist/**", "public/**", "playwright-report/**", "test-results/**"]),
 ]);

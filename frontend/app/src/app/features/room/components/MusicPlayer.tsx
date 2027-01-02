@@ -213,6 +213,7 @@ export default function MusicPlayer({ playlist }: { playlist: Music[] }) {
         ></Image>
         <input
           type="range"
+          aria-label="音量"
           min={0}
           max={100}
           value={volume}
@@ -308,6 +309,7 @@ export default function MusicPlayer({ playlist }: { playlist: Music[] }) {
             </span>
             <input
               type="range"
+              aria-label="再生位置"
               min={0}
               max={duration ? duration : 0}
               value={timePosition}
@@ -331,6 +333,7 @@ export default function MusicPlayer({ playlist }: { playlist: Music[] }) {
           ></Image>
           <input
             type="range"
+            aria-label="音量"
             min={0}
             max={100}
             value={volume}
@@ -346,6 +349,7 @@ export default function MusicPlayer({ playlist }: { playlist: Music[] }) {
         </span>
         <input
           type="range"
+          aria-label="再生位置"
           min={0}
           max={duration ? duration : 0}
           value={timePosition}

@@ -91,6 +91,7 @@ export default function MusicShop({
                   </span>
                   <input
                     type="range"
+                    aria-label={`${music.title}の再生位置`}
                     min={0}
                     max={
                       musicStates[index].duration
