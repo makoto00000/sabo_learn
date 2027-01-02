@@ -31,4 +31,14 @@ describe("Lp", () => {
     expect(login).toHaveAttribute("href", "/login");
     expect(login.closest("button")).toBeNull();
   });
+
+  it("スマホ用ヘッダーのメニューのチェックボックスに「メニューを開く」という名前がある", async () => {
+    await renderPage(<Lp />);
+
+    const toggle = screen.getByRole("checkbox", { name: "メニューを開く" });
+
+    // headerは、PC用、スマホ用の順に並んでいる
+    const [, spHeader] = screen.getAllByRole("banner");
+    expect(spHeader).toContainElement(toggle);
+  });
 });
