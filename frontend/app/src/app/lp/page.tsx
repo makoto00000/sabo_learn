@@ -78,6 +78,7 @@ export default function Lp() {
             id="menu__toggle"
             className={styles.menu__toggle}
             type="checkbox"
+            aria-label="メニューを開く"
           />
           <label className={styles.menu__btn} htmlFor="menu__toggle">
             <span></span>
