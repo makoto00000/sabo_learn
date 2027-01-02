@@ -10,6 +10,8 @@ on:
       number: { description: 1 to 3, required: true, type: number }
       before: { description: The attempt to go on from; 0 when there is none, required: true, type: number }
       sha: { description: The commit of the fix, required: true, type: string }
+      pr: { description: The pull request of the fix, required: true, type: string }
+      issue: { description: The issue that it fixed, required: true, type: string }
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: { required: true }
     outputs:
@@ -162,3 +164,17 @@ jobs:
           name: judged-of-attempt-${{ inputs.number }}
           path: ${{ runner.temp }}/out
           retention-days: 7
+
+      # The last step: after it, nothing here can be trusted. What does not pass here would fail in the CI of the pull request.
+      - name: Put the rule in place and run the checks
+        if: steps.try.outputs.verdict == 'pass'
+        env:
+          NUMBER: ${{ inputs.number }}
+          PR: ${{ inputs.pr }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          ruby .github/harness/recurrence.rb apply "$RUNNER_TEMP/in/$NUMBER/answer.json" "$RUNNER_TEMP/out/$NUMBER/judged.json" "$RUNNER_TEMP/in/examples.json" "$PR" "$ISSUE" "$RUNNER_TEMP/pull"
+          mkdir -p frontend/app/node_modules/.vite frontend/app/node_modules/.vite-temp
+          docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /app/node_modules/.vite:mode=1777 --tmpfs /app/node_modules/.vite-temp:mode=1777 --memory 3g --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e HOME=/tmp \
+            -v "$PWD/frontend/app:/app:ro" -w /app node:24.24.0-slim \
+            timeout 300 sh -c 'npm run lint && npx vitest run __tests__/lint'

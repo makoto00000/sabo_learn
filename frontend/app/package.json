@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:deploy": "VITE_COMMIT=$(git log -1 --format=%H -- .) vite build --sourcemap hidden && rm -rf maps && mkdir maps && mv dist/assets/*.map maps/",
-    "lint": "eslint .",
+    "lint": "eslint . --pass-on-unpruned-suppressions",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

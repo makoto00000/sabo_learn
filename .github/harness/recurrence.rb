@@ -6,6 +6,8 @@
 #   recurrence.rb job ANSWER.json EXAMPLES.json SHA      prints the job for frontend/app/lint/try.mjs
 #   recurrence.rb judge ANSWER.json EXAMPLES.json SHA HITS.json OUT_DIR   prints verdict=pass|back|stop and why=. Writes judged.json, and failure.md for the next attempt
 #   recurrence.rb summary DIR                            prints what came out, in Markdown
+#   recurrence.rb apply ANSWER.json JUDGED.json EXAMPLES.json PR ISSUE OUT_DIR   puts the rule in place, and writes title and body.md of its pull request
+#   recurrence.rb comment DIR                            prints the comment for the pull request of the fix
 # Claude says that a rule works. Only the code before and after the fix, and the examples of another Claude, show it.
 require "json"
 require "open3"
@@ -19,7 +21,11 @@ module Recurrence
   EXAMPLES = 4
   NEED = 3
   PAST = 20
-  HIDDEN = "答えの中身を公開できない。脆弱性の話かもしれない".freeze
+  TRIES = 3
+  LIST = "#{APP}lint/rules.json".freeze
+  COUNTS = "#{APP}eslint-suppressions.json".freeze
+  LOG = "docs/harness-log.md".freeze
+  HIDDEN = "答えを公開できないので止めた".freeze
 
   module_function
 
@@ -154,9 +160,116 @@ module Recurrence
     return about if choice == "none"
 
     name = answer["new_rule"] ? "#{answer["new_rule"]["name"]}（#{answer["new_rule"]["code"].lines.size}行）" : answer["existing_rule"]["name"]
-    result = judged["verdict"] == "pass" ? "条件を満たした。誤った例#{EXAMPLES}つのうち#{judged["caught"].size}つを止めた。" : "条件を満たさなかった。\n\n#{judged["problems"].map { |p| "- #{p.lines.first.strip}" }.join("\n")}"
+    result = judged["verdict"] == "pass" ? "条件を満たした。誤った例#{EXAMPLES}つのうち#{judged["caught"].size}つを止めた。" : "条件を満たさなかった。\n\n#{unmet(judged)}"
     others = "今のコードの違反: #{judged["now"].size}か所\n\n#{judged["now"].map { |h| "- #{h["path"]}:#{h["line"]}" }.join("\n")}"
     "#{about}\n\nルール: #{name}\n\n#{result}\n\n#{others}".strip
+  end
+
+  # For the one who merged the fix. url: the pull request with the rule
+  def comment(url:, run:, examples:, log:)
+    choice, why, answer, judged = log.last
+    return "同じ誤りを止めるルールのPRを作った: #{url}\n\nCIは承認待ちになる。PRの画面で「Approve workflows to run」を押すと動く。" unless url.empty?
+    return "同じ誤りを止めるルールは、作る前に止まった。#{examples}\n\n実行ログ: #{run}" unless examples.empty?
+    return "同じ誤りを止めるルールは作っていない。#{why}\n\n実行ログ: #{run}" if choice == "stop"
+    return "同じ誤りを止めるルールは作っていない。#{judged["problems"].first}\n\n実行ログ: #{run}" if judged&.fetch("verdict") == "stop"
+    return "同じ誤りを止めるルールは作らなかった。\n\n原因になった誤り: #{text(answer["mistake"])}\n\n理由: #{text(answer["reason"])}" if choice == "none"
+    return "同じ誤りを止めるルールを#{log.size}回作ったが、条件を満たさなかったので、PRは作っていない。\n\n#{unmet(judged)}\n\n実行ログ: #{run}" if log.size == TRIES && judged&.fetch("verdict") == "back"
+
+    "同じ誤りを止めるルールを作る途中で止まった。PRは作っていない。\n\n実行ログ: #{run}"
+  end
+
+  def text(value) = IssuePlan.text(value.to_s).gsub(/\s*\n\s*/, " ")
+  def unmet(judged) = judged["problems"].map { |p| "- #{p.lines.first.strip}" }.join("\n")
+  def name(answer) = answer["choice"] == "ルールを自作する" ? "local/#{answer["new_rule"]["name"]}" : answer["existing_rule"]["name"]
+
+  # What the pull request changes: { path => text }. tree: reads a file of today, "" where there is none
+  def changes(answer, judged, tree:, issue:, date:)
+    made = rule(answer)["made"]
+    files = { LIST => listed(tree.(LIST), answer), LOG => logged(tree.(LOG), answer, judged, issue, date) }
+    files[COUNTS] = counted(tree.(COUNTS), answer, judged) unless judged["now"].empty?
+    return files unless made
+
+    files.merge("#{APP}lint/#{made["name"]}.mjs" => "// Written by Claude after the fix of ##{issue} (.github/workflows/recurrence.yml).\n#{made["code"].strip}\n",
+                "#{APP}__tests__/lint/#{made["name"]}.test.ts" => rule_test(made))
+  end
+
+  def listed(list, answer)
+    options = rule(answer).dig("existing", "options").to_a
+    entry = { "name" => name(answer), "files" => [answer["files"]], "options" => (options unless options.empty?) }.compact
+    list.sub(/\n\]\s*\z/) { ",\n  { #{entry.map { |k, v| "#{k.to_json}: #{v.to_json}" }.join(", ")} }\n]\n" }
+  end
+
+  # The form of ESLint: https://eslint.org/docs/latest/use/suppressions
+  def counted(counts, answer, judged)
+    all = counts.empty? ? {} : JSON.parse(counts)
+    judged["now"].map { |h| h["path"] }.tally.each { |path, count| (all[path] ||= {})[name(answer)] = { "count" => count } }
+    "#{JSON.pretty_generate(all.sort.to_h)}\n"
+  end
+
+  # The table of the rules is the last one of the file.
+  def logged(log, answer, judged, issue, date)
+    found = judged["now"].empty? ? "なし" : "#{judged["now"].size}か所。直さずに記録した"
+    "#{log.rstrip}\n| #{date} | `#{name(answer).delete_prefix("local/")}` #{text(answer["mistake"]).gsub("|", "\\|")} | ##{issue} | #{found} | まだ | まだ |\n"
+  end
+
+  def rule_test(made)
+    quote = ->(code) { "`#{code.gsub(/[\\`]|\$(?=\{)/) { |c| "\\#{c}" }}`" }
+    list = ->(examples) { examples.map { |e| "    {\n      filename: #{e["filename"].to_json},\n      code: #{quote.(e["code"])},\n#{"      errors: #{e["errors"]},\n" if e["errors"]}    },\n" }.join }
+    <<~TS
+      import { RuleTester } from "eslint";
+      import typescript from "typescript-eslint";
+      import rule from "../../lint/#{made["name"]}.mjs";
+
+      // it, describe and afterAll are those of Vitest.
+      new RuleTester({
+        languageOptions: { parser: typescript.parser as never, parserOptions: { ecmaFeatures: { jsx: true } } },
+      }).run("#{made["name"]}", rule as never, {
+        valid: [
+      #{list.(made["valid"])}  ],
+        invalid: [
+      #{list.(made["invalid"])}  ],
+      });
+    TS
+  end
+
+  def title(pull) = "feat: ##{pull}で直した不具合と同じ誤りを止めるルールを足す"
+
+  def body(answer, judged, examples, pull:, issue:)
+    made = rule(answer)["made"]
+    missed = examples.each_index.to_a - judged["caught"]
+    places = judged["now"].map { |h| "- `#{h["path"]}:#{h["line"]}`" }.join("\n")
+    <<~MD
+      ## なぜ
+
+      ##{pull}で直した不具合（##{issue}）と同じ誤りを、次からCIで止める。
+
+      原因になった誤り: #{text(answer["mistake"])}
+
+      ## 変更したこと
+
+      ルール `#{name(answer)}` を#{made ? "足し" : "選び"}、画面のlintで有効にした。違反があるとCIが落ちる。#{"ルールは#{made["code"].lines.size}行で、AIが書いた。人はまだ中身を読んでいない。" if made}
+
+      このルールを選んだ理由: #{text(answer["reason"])}
+
+      ## 今のコードで見つかった、ほかの場所
+
+      #{places.empty? ? "なかった。" : "#{judged["now"].size}か所あった。このPRでは直さず、件数を `eslint-suppressions.json` に記録した。同じファイルで記録より増えたときに、CIが落ちる。\n\n#{places}"}
+
+      ## スクリプトが確かめたこと
+
+      - 直す前のコードで、直した場所に違反が出て、直したあとは消える
+      - 最近マージした画面の変更#{PAST}件で、新しい違反が出ない
+      - 別のAIが別の機能に書いた、同じ誤りの例#{examples.size}つのうち#{judged["caught"].size}つを止める。正しく書いた例は1つも止めない
+      - ルールを入れた状態で、画面のlintとルールのテストが通る
+      #{missed.map { |i| "\n止められなかった例: #{text(examples[i]["feature"])} #{text(examples[i]["why"])}\n" }.join}
+      ## マージすると起きること
+
+      正しいコードを止めたときは、`docs/harness-log.md` の表に書き、ルールを直す。ルールを外すときは、`#{LIST}` から1行消す。
+
+      #{places.empty? ? "見つけた別の問題: なし" : "直すものはissueに登録し、次の行に番号を書く。なければ「なし」と書く。\n\n見つけた別の問題:"}
+
+      🤖 Generated with [Claude Code](https://claude.com/claude-code)
+    MD
   end
 
   # The history of the repository, with HEAD at the branch that the rules go to.
@@ -212,6 +325,12 @@ if $PROGRAM_NAME == __FILE__
   json = ->(path) { JSON.parse(read.(path)) }
   write = ->(dir, name, text) { FileUtils.mkdir_p(dir) && File.write("#{dir}/#{name}", text) }
   repo = Recurrence::Repo.new
+  log = lambda do |dir|
+    (1..Recurrence::TRIES).filter_map do |i|
+      choice = ENV["CHOICE_#{i}"].to_s
+      [choice, ENV["WHY_#{i}"], *%w[answer judged].map { |f| json.("#{dir}/#{i}/#{f}.json") if File.file?("#{dir}/#{i}/#{f}.json") }] unless choice.empty?
+    end
+  end
   case command
   when "refuse" then puts Recurrence.refusals(json.(args.fetch(0)), json.(args.fetch(1))).map { |r| "- #{r}" }
   when "input"
@@ -237,11 +356,15 @@ if $PROGRAM_NAME == __FILE__
     write.(args.fetch(4), "failure.md", "# 前の回の答えが落ちた理由\n\n#{done["problems"].join("\n\n")}\n") if done["verdict"] == "back"
     puts "verdict=#{done["verdict"]}", "why=#{done["problems"].first.to_s.lines.first.to_s.strip if done["verdict"] == "stop"}"
   when "summary"
-    log = (1..3).filter_map do |i|
-      choice = ENV["CHOICE_#{i}"].to_s
-      [choice, ENV["WHY_#{i}"], *%w[answer judged].map { |f| json.("#{args.fetch(0)}/#{i}/#{f}.json") if File.file?("#{args[0]}/#{i}/#{f}.json") }] unless choice.empty?
-    end
-    puts Recurrence.summary(refused: ENV["REFUSED"].to_s, examples: ENV["EXAMPLES_WHY"].to_s, log: log)
-  else abort "usage: recurrence.rb refuse|input|examples|answer|job|judge|summary"
+    puts Recurrence.summary(refused: ENV["REFUSED"].to_s, examples: ENV["EXAMPLES_WHY"].to_s, log: log.(args.fetch(0)))
+  when "apply"
+    answer, judged, examples = args.first(3).map(&json)
+    pull, issue, dir = args.drop(3)
+    Recurrence.changes(answer, judged, tree: read, issue: issue, date: Time.now.getlocal("+09:00").strftime("%F")).each { |path, text| write.(File.dirname(path), File.basename(path), text) }
+    write.(dir, "title", Recurrence.title(pull))
+    write.(dir, "body.md", Recurrence.body(answer, judged, examples, pull: pull, issue: issue))
+  when "comment"
+    puts Recurrence.comment(url: ENV["URL"].to_s, run: ENV["RUN_URL"].to_s, examples: ENV["EXAMPLES_WHY"].to_s, log: log.(args.fetch(0)))
+  else abort "usage: recurrence.rb refuse|input|examples|answer|job|judge|summary|apply|comment"
   end
 end
