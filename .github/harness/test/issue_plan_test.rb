@@ -146,7 +146,7 @@ class IssuePlanTest < Minitest::Test
 
   def test_files_that_decide_pass_or_fail_are_off_limits
     %w[.github/workflows/x.yml CLAUDE.md frontend/app/CLAUDE.md frontend/app/package.json frontend/app/package-lock.json frontend/app/.eslintrc.json
-       frontend/app/vite.config.mts frontend/app/eslint.config.mjs frontend/app/__tests__/setup.ts frontend/app/__tests__/render.tsx frontend/app/tsconfig.json frontend/app/playwright.config.ts
+       frontend/app/vite.config.mts frontend/app/eslint.config.mjs frontend/app/lint/x.mjs frontend/app/__tests__/lint/x.test.ts frontend/app/__tests__/setup.ts frontend/app/__tests__/render.tsx frontend/app/tsconfig.json frontend/app/playwright.config.ts
        api/package.json api/tsconfig.json api/vitest.config.ts api/wrangler.jsonc api/wrangler.e2e.jsonc api/test/e2e-server.ts api/build.mjs api/migrations/0003_x.sql api/test/built.test.mjs ../x /etc/passwd a/../.github/x ./.github/x].each do |f|
       refute_empty IssuePlan.stops(plan("files" => [f])), f
     end
