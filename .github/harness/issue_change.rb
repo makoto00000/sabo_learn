@@ -5,7 +5,7 @@
 #   issue_change.rb reproduced ERROR LOG         fails when the log of a test run does not have the error of the issue
 #   issue_change.rb shown EXECUTION.json         Claude's answers, without text that may not be public
 #   issue_change.rb title PLAN.json                            the pull request title
-#   issue_change.rb body NUMBER PLAN.json SHOWN.json ATTEMPT   the pull request body
+#   issue_change.rb body NUMBER PLAN.json SHOWN.json ATTEMPT REVIEW.md   the pull request body; REVIEW.md is the part about the review
 require "json"
 require "open3"
 require_relative "issue_plan"
@@ -126,12 +126,14 @@ module IssueChange
 
   # A made-up problem usually points at a line that is not there.
   def other_problem(other, before)
-    quote = other["quote"].strip
-    lines = before.call(other["file"]).to_s.lines
-    found = quote.empty? ? [] : lines.each_index.select { |i| lines[i].strip == quote }
-    return if found.empty?
+    place_of(other["file"], other["quote"], before)&.then { |place| { "place" => place, "happens" => other["happens"] } }
+  end
 
-    { "place" => found.one? ? "#{other["file"]}:#{found.first + 1}" : other["file"], "happens" => other["happens"] }
+  # Where the line is: the file, and the number when the line is there once. nil when it is not there.
+  def place_of(file, quote, code)
+    lines = code.call(file).to_s.lines
+    found = quote.strip.empty? ? [] : lines.each_index.select { |i| lines[i].strip == quote.strip }
+    found.one? ? "#{file}:#{found.first + 1}" : (file unless found.empty?)
   end
 
   # One line, so it cannot pass for the line that the check of the body reads; #1 does not link or close.
@@ -141,13 +143,14 @@ module IssueChange
   # The title and the body become the commit message (CLAUDE.md).
   def pr_title(plan) = "#{TYPES.fetch(plan["kind"])}: #{line(plan["title"])}"
 
-  def pr_body(number, plan, shown, attempt)
+  def pr_body(number, plan, shown, attempt, review = nil)
     parts = ["## なぜ\n\n#{line(plan["problem"])}\n\nissue ##{number} をAIが直した。マージするかは、人が差分を見て決める。\n\nCloses ##{number}",
              "## 変更したこと\n\n#{line(shown["summary"] || plan["summary"])}\n\n種類: #{plan["kind"]}",
              "## 終わりの条件\n\n#{list(plan["done_when"])}\n\n上の条件はAIが計画に書いたもので、満たしたかは確かめていない。"]
     IssuePlan.not_doing(plan) { |items| list(items) }&.then { |t| parts << "## #{t}" }
     parts << "## 確かめたこと\n\n#{attempt}回目の修正で、変えた場所の検査（型チェック、テスト、ビルド。frontendはlintも）が通った。E2Eは、このPRのCIで動く。"
     parts << "足したテストが、直す前のコードで、issueと同じエラー（種類、ファイル、#{plan["error"]["code"] ? "その行のコード" : "メソッド"}が同じ）を起こすことも確かめた。" if plan["error"]
+    parts << review if review
     parts << "## AIが確かめていないこと\n\n#{list(shown["unverified"])}" unless shown["unverified"].empty?
     parts << other_problems(shown)
     "#{parts.join("\n\n")}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
@@ -182,7 +185,8 @@ if $PROGRAM_NAME == __FILE__
     text = File.file?(args.fetch(0)) ? File.read(args[0], encoding: "UTF-8") : ""
     puts JSON.generate(IssueChange.shown(IssuePlan.structured(text)) { |file| IssueChange.committed(file) })
   when "title" then puts IssueChange.pr_title(json.(args.fetch(0)))
-  when "body" then print IssueChange.pr_body(Integer(args.fetch(0)), json.(args.fetch(1)), json.(args.fetch(2)), Integer(args.fetch(3)))
+  when "body"
+    print IssueChange.pr_body(Integer(args.fetch(0)), json.(args.fetch(1)), json.(args.fetch(2)), Integer(args.fetch(3)), File.read(args.fetch(4), encoding: "UTF-8").strip)
   else abort "usage: issue_change.rb inspect|areas|tests|reproduced|shown|title|body"
   end
 end
