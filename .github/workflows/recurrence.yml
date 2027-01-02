@@ -1,13 +1,19 @@
 name: Recurrence
+run-name: "Recurrence #${{ inputs.pr_number || github.event.pull_request.number }}"
 
 # Makes a lint rule out of a merged fix, so that the same mistake stops in CI next time:
 #   check      a script looks at the pull request and collects what Claude gets
 #   examples   Claude writes the same mistake in four other features, wrong and right. The one who makes the rule does not see them
 #   attempt_N  another Claude makes a rule, and a script tries it on the code before and after the fix, on what was merged last, and on the examples
-#   result     shows what came out. Nothing is posted and no pull request is opened yet
+#   result     shows what came out
+#   open_pr    a script puts the rule in place and opens a pull request; a person merges it
+#   report     comments on the pull request of the fix
+# It starts when a person merges a fix by Claude, if the variable AI_RECURRENCE is "true".
+# To stop that, remove the variable: Settings > Secrets and variables > Actions > Variables
 #
+# To see what comes out, without a comment or a pull request:
 #   gh workflow run recurrence.yml -f pr_number=237
-# Logs and artifacts are public: try fixes of weak points locally.
+# Add -f post=true to comment and open the pull request. Logs and artifacts are public: try fixes of weak points locally.
 
 on:
   workflow_dispatch:
@@ -16,16 +22,32 @@ on:
         description: Number of a merged fix by Claude
         required: true
         type: string
+      post:
+        description: Comment on the pull request of the fix, and open one with the rule
+        type: boolean
+        default: false
+  pull_request:
+    types: [closed]
+    branches: [ develop ]
 
 permissions:
   contents: read
 
 concurrency:
-  group: recurrence-${{ inputs.pr_number }}-${{ github.ref }}
+  group: recurrence-${{ inputs.pr_number || github.event.pull_request.number }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  PR: ${{ inputs.pr_number || github.event.pull_request.number }}
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
 jobs:
+  # The script looks at the same things again. Here they keep a run from starting for every pull request.
   check:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (vars.AI_RECURRENCE == 'true' && github.event.pull_request.merged
+      && github.event.pull_request.user.login == 'github-actions[bot]' && startsWith(github.head_ref, 'ai/issue-'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -35,6 +57,9 @@ jobs:
     outputs:
       refused: ${{ steps.check.outputs.refused }}
       sha: ${{ steps.check.outputs.sha }}
+      pr: ${{ env.PR }}
+      issue: ${{ steps.check.outputs.issue }}
+      post: ${{ github.event_name == 'pull_request' || inputs.post }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,18 +80,21 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ inputs.pr_number }}
         run: |
+          set -o pipefail
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr_number must be a number"; exit 1; }
           gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
           gh api --paginate --slurp "repos/$REPO/pulls/$PR/files?per_page=100" | jq 'add' > "$RUNNER_TEMP/files.json"
           refused=$(ruby .github/harness/recurrence.rb refuse "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/files.json")
+          if [ "$(gh pr list -R "$REPO" --head "ai/rule-$PR" --json number --jq length)" != 0 ]; then
+            refused+=$'\n- このPRから作ったルールのPRが、まだ開いている'
+          fi
           delim="EOF_$(openssl rand -hex 8)"
           { echo "refused<<$delim"; echo "$refused"; echo "$delim"; } | tee -a "$GITHUB_OUTPUT"
           if [ -n "$refused" ]; then exit 0; fi
           jq -r '"sha=" + .merge_commit_sha' "$RUNNER_TEMP/pr.json" | tee -a "$GITHUB_OUTPUT"
           issue=$(jq -r '.head.ref | ltrimstr("ai/issue-")' "$RUNNER_TEMP/pr.json")
+          echo "issue=$issue" | tee -a "$GITHUB_OUTPUT"
           gh api "repos/$REPO/issues/$issue" > "$RUNNER_TEMP/issue.json"
           ruby .github/harness/recurrence.rb input "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/input"
 
@@ -162,6 +190,8 @@ jobs:
       number: 1
       before: 0
       sha: ${{ needs.check.outputs.sha }}
+      pr: ${{ needs.check.outputs.pr }}
+      issue: ${{ needs.check.outputs.issue }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -173,6 +203,8 @@ jobs:
       number: 2
       before: 1
       sha: ${{ needs.check.outputs.sha }}
+      pr: ${{ needs.check.outputs.pr }}
+      issue: ${{ needs.check.outputs.issue }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -184,12 +216,14 @@ jobs:
       number: 3
       before: 2
       sha: ${{ needs.check.outputs.sha }}
+      pr: ${{ needs.check.outputs.pr }}
+      issue: ${{ needs.check.outputs.issue }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   result:
     needs: [check, examples, attempt_1, attempt_2, attempt_3]
-    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && needs.check.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -221,3 +255,97 @@ jobs:
         run: |
           set -o pipefail
           ruby .github/harness/recurrence.rb summary "$RUNNER_TEMP/log" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Runs nothing that Claude wrote: the script only writes files, and the attempt has run them.
+  open_pr:
+    needs: [check, attempt_1, attempt_2, attempt_3, result]
+    if: >-
+      always() && needs.result.result == 'success' && needs.check.outputs.post == 'true'
+      && (needs.attempt_1.outputs.verdict == 'pass' || needs.attempt_2.outputs.verdict == 'pass' || needs.attempt_3.outputs.verdict == 'pass')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      url: ${{ steps.open.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*-of-attempt-*"
+          path: ${{ runner.temp }}/log
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: examples
+          path: ${{ runner.temp }}/examples
+
+      # The branch of an earlier try is replaced; the check job made sure that no pull request is open on it.
+      - name: Open the pull request
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.check.outputs.issue }}
+          ATTEMPT: ${{ needs.attempt_1.outputs.verdict == 'pass' && 1 || needs.attempt_2.outputs.verdict == 'pass' && 2 || 3 }}
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/log/$ATTEMPT"
+          ruby .github/harness/recurrence.rb apply "$log/answer.json" "$log/judged.json" "$RUNNER_TEMP/examples/examples.json" "$PR" "$ISSUE" "$RUNNER_TEMP/pull"
+          branch="ai/rule-$PR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet -c "$branch"
+          git add docs frontend/app
+          git commit --quiet -m "AI: rule from #$PR" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+          # shellcheck disable=SC2016
+          git -c credential.helper= -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push --quiet --force origin "$branch"
+          url=$(gh pr create -R "$REPO" --base develop --head "$branch" --title "$(cat "$RUNNER_TEMP/pull/title")" --body-file "$RUNNER_TEMP/pull/body.md")
+          echo "url=$url" | tee -a "$GITHUB_OUTPUT"
+
+  # A fix that no rule is made from gets no comment.
+  report:
+    needs: [check, examples, attempt_1, attempt_2, attempt_3, result, open_pr]
+    if: always() && needs.check.result == 'success' && needs.check.outputs.post == 'true' && needs.check.outputs.refused == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*-of-attempt-*"
+          path: ${{ runner.temp }}/log
+          merge-multiple: true
+
+      - name: Comment on the pull request of the fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ needs.open_pr.outputs.url }}
+          EXAMPLES_WHY: ${{ needs.examples.outputs.why }}
+          CHOICE_1: ${{ needs.attempt_1.outputs.choice }}
+          CHOICE_2: ${{ needs.attempt_2.outputs.choice }}
+          CHOICE_3: ${{ needs.attempt_3.outputs.choice }}
+          WHY_1: ${{ needs.attempt_1.outputs.why }}
+          WHY_2: ${{ needs.attempt_2.outputs.why }}
+          WHY_3: ${{ needs.attempt_3.outputs.why }}
+        run: |
+          ruby .github/harness/recurrence.rb comment "$RUNNER_TEMP/log" > "$RUNNER_TEMP/comment.md"
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url

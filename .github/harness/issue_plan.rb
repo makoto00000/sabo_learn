@@ -18,7 +18,7 @@ module IssuePlan
   FOUND = "error-found".freeze
   BOT = "github-actions[bot]".freeze
   # What decides pass or fail, or what the tests cannot judge.
-  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.(config|setup)\.[a-z]+)\z|\Aapi/(migrations/|wrangler[^/]*\.jsonc|build\.mjs)|\Afrontend/app/(__tests__/)?lint/|\A(frontend/app/__tests__|api/test)/(?!.+\.test\.tsx?\z)}
+  OFF_LIMITS = %r{\A\.github/|(\A|/)(CLAUDE\.md|package(-lock)?\.json|eslint-suppressions\.json|\.eslintrc[^/]*|\.prettierrc[^/]*|tsconfig[^/]*\.json|[^/]+\.(config|setup)\.[a-z]+)\z|\Aapi/(migrations/|wrangler[^/]*\.jsonc|build\.mjs)|\Afrontend/app/(__tests__/)?lint/|\A(frontend/app/__tests__|api/test)/(?!.+\.test\.tsx?\z)}
   # Only these have checks that can say whether a change works.
   CHECKED = %r{\A(frontend/app/(?!e2e/)|api/)}
   # Plans that change these often describe what is weak today. Claude's answer alone can miss it.

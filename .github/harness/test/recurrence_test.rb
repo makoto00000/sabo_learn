@@ -126,6 +126,64 @@ class RecurrenceTest < Minitest::Test
     assert_equal "## 1回目\n\n止まった。#{Recurrence::HIDDEN}\n", sum.(log: [["stop", Recurrence::HIDDEN, nil, nil]])
   end
 
+  def comment(url: "", examples: "", log: []) = Recurrence.comment(url: url, run: "RUN", examples: examples, log: log)
+
+  def test_the_comment_says_how_it_ended
+    back, pass = judge("before"), judge(*GOOD)
+    { "ルールのPRを作った: URL" => { url: "URL", log: [["rule", "", answer, pass]] },
+      "作る前に止まった。#{Recurrence::HIDDEN}" => { examples: Recurrence::HIDDEN },
+      "作っていない。#{Recurrence::HIDDEN}" => { log: [["rule", "", answer, back], ["stop", Recurrence::HIDDEN, nil, nil]] },
+      "作っていない。ログイン" => { log: [["rule", "", answer, judge(*GOOD, hit("now", "path" => "src/lib/auth.ts"))]] },
+      "理由: 見分けられる" => { log: [["none", "", answer("choice" => "ルールにしない"), nil]] },
+      "3回作ったが" => { log: [["rule", "", answer, back]] * 3 } }.each { |words, how| assert_includes comment(**how), words }
+  end
+
+  # The pull request was not opened, a job broke down, or nothing ran at all.
+  def test_the_comment_says_when_it_broke_down
+    [[["rule", "", answer, judge(*GOOD)]], [["rule", "", answer, judge("before")]], [["rule", "", answer, nil]], []].each { |log| assert_includes comment(log: log), "途中で止まった" }
+  end
+
+  LIST = "[\n  { \"name\": \"local/a\", \"files\": [\"src/**/*.tsx\"] }\n]\n".freeze
+  def changes(answer, judged = judge(*GOOD), counts: "")
+    Recurrence.changes(answer, judged, tree: { Recurrence::LIST => LIST, Recurrence::LOG => "# log\n\n| a |\n|---|\n| b |\n", Recurrence::COUNTS => counts }.method(:fetch), issue: "7", date: "2027-01-03")
+  end
+
+  def test_what_the_pull_request_changes
+    files = changes(answer("mistake" => "a|b\nc"))
+    assert_equal %w[docs/harness-log.md frontend/app/__tests__/lint/has-name.test.ts frontend/app/lint/has-name.mjs frontend/app/lint/rules.json], files.keys.sort
+    assert_equal LIST.lines.first(1) + ["#{LIST.lines[1].chomp},\n", "  { \"name\": \"local/has-name\", \"files\": [\"src/**/*.tsx\"] }\n", "]\n"], files[Recurrence::LIST].lines
+    assert_equal "| 2027-01-03 | `has-name` a\\|b c | #7 | なし | まだ | まだ |\n", files[Recurrence::LOG].lines.last
+    assert_match(/#7.*\na\nb\n\z/, files["frontend/app/lint/has-name.mjs"])
+    assert files.keys.reject { |f| f == Recurrence::LOG }.all?(IssuePlan::OFF_LIMITS), "a fix by Claude may not change these"
+  end
+
+  def test_an_existing_rule_needs_no_file
+    files = changes(answer(EXISTING))
+    assert_equal [Recurrence::LIST, Recurrence::LOG], files.keys
+    assert_equal({ "name" => "jsx-a11y/x", "files" => ["src/**/*.tsx"], "options" => [{ "a" => 1 }] }, JSON.parse(files[Recurrence::LIST]).last)
+  end
+
+  def test_other_places_are_counted_and_not_fixed
+    judged = judge(*GOOD, hit("now", "line" => 9), hit("now", "line" => 12), hit("now", "path" => "src/a.tsx"))
+    counts = JSON.parse(changes(answer, judged, counts: JSON.generate(PAGE => { "local/a" => { "count" => 1 } }))[Recurrence::COUNTS])
+    assert_equal({ "src/a.tsx" => { "local/has-name" => { "count" => 1 } }, PAGE => { "local/a" => { "count" => 1 }, "local/has-name" => { "count" => 2 } } }, counts)
+    body = Recurrence.body(answer, judged, four, pull: "8", issue: "7")
+    assert_includes body, "- `#{PAGE}:12`"
+    assert_match(/^見つけた別の問題:$/, body)
+  end
+
+  def test_the_body
+    body = Recurrence.body(answer, judge(*GOOD), four, pull: "8", issue: "7")
+    assert_match(/#8で直した不具合（#7）.*4つのうち3つを止める.*止められなかった例: 機能3 理由3.*^見つけた別の問題: なし$/m, body)
+    refute_match(/WRONG|RIGHT/, body)
+  end
+
+  def test_the_examples_become_a_test
+    text = Recurrence.rule_test("name" => "x", "valid" => [{ "filename" => "a.tsx", "code" => 'a`${b}\\n$c' }], "invalid" => [{ "filename" => "b.tsx", "code" => "d", "errors" => 2 }])
+    assert_includes text, 'code: `a\\`\\${b}\\\\n$c`,'
+    assert_match(/filename: "b.tsx",\n      code: `d`,\n      errors: 2,/, text)
+  end
+
   # In a repository of its own: a feature, a mistake, another change, and the fix.
   def in_a_repository
     Dir.mktmpdir do |dir|
@@ -202,6 +260,27 @@ class RecurrenceTest < Minitest::Test
     assert_match(/docker run [^|]*--network none --read-only [^|]*--cap-drop ALL.*lint\/try\.mjs run/m, run)
     assert_equal 1, run.scan("try.mjs").size
     assert_equal({ "contents" => "read" }, YAML.safe_load(File.read(File.join(ROOT, ".github/workflows/recurrence_attempt.yml")))["permissions"])
+  end
+
+  def test_what_claude_wrote_runs_only_in_the_job_without_secrets
+    last = jobs("recurrence_attempt")["try"]["steps"].last
+    assert_match(/recurrence\.rb apply.*docker run [^|]*--network none --read-only.*npm run lint && npx vitest/m, last["run"])
+    jobs("recurrence").except("check").each { |name, job| refute_match(/npm |npx |node /, job["steps"].to_a.map { |s| s["run"] }.join, name) }
+  end
+
+  def test_only_two_jobs_may_write
+    may = jobs("recurrence").filter_map { |name, job| [name, job["permissions"].select { |_, v| v == "write" }.keys] if job["permissions"].to_h.value?("write") }.to_h
+    assert_equal({ "open_pr" => %w[contents pull-requests], "report" => %w[pull-requests] }, may)
+    may.each_key do |name|
+      assert_includes jobs("recurrence")[name]["if"], "needs.check.outputs.post == 'true'"
+      refute_includes jobs("recurrence")[name].to_s, "secrets."
+    end
+  end
+
+  def test_it_starts_by_itself_only_for_merged_fixes_by_claude
+    workflow = YAML.safe_load(File.read(File.join(ROOT, ".github/workflows/recurrence.yml")))
+    assert_equal({ "types" => ["closed"], "branches" => ["develop"] }, workflow[true]["pull_request"])
+    ["vars.AI_RECURRENCE == 'true'", "pull_request.merged", "user.login == 'github-actions[bot]'", "startsWith(github.head_ref, 'ai/issue-')"].each { |c| assert_includes workflow["jobs"]["check"]["if"], c }
   end
 
   def test_the_jobs_with_claude_only_read
