@@ -652,7 +652,12 @@
     }
     .menu__toggle {
       opacity: 0;
-      
+
+      &:focus-visible ~ .menu__btn {
+        outline: 3px solid #ffcc02;
+        outline-offset: 6px;
+      }
+
       &:checked ~ .menu__btn > span {
         transform: rotate(45deg);
         }
