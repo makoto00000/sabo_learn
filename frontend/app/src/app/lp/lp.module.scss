@@ -426,8 +426,13 @@
             padding: 10px;
           }
           .question {
+            width: 100%;
+            background: none;
+            font: inherit;
+            text-align: left;
+            border: none;
             border-bottom: 3px solid #383838;
-            padding-bottom: 20px;
+            padding: 0 0 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;

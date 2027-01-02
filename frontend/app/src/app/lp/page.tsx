@@ -36,22 +36,22 @@ export default function Lp() {
           <nav className={styles.headerNav}>
             <ul className={styles.headerNavUl}>
               <li className={styles.headerNavLi}>
-                <Scroll to="about" smooth offset={-50}>
+                <Scroll to="about" href="#about" smooth offset={-50}>
                   SaboLearnとは
                 </Scroll>
               </li>
               <li className={styles.headerNavLi}>
-                <Scroll to="feature" smooth offset={-50}>
+                <Scroll to="feature" href="#feature" smooth offset={-50}>
                   サービス特徴
                 </Scroll>
               </li>
               <li className={styles.headerNavLi}>
-                <Scroll to="howto" smooth offset={-50}>
+                <Scroll to="howto" href="#howto" smooth offset={-50}>
                   使い方
                 </Scroll>
               </li>
               <li className={styles.headerNavLi}>
-                <Scroll to="faq" smooth offset={-50}>
+                <Scroll to="faq" href="#faq" smooth offset={-50}>
                   よくある質問
                 </Scroll>
               </li>
@@ -87,6 +87,7 @@ export default function Lp() {
             <li className={styles.headerNavLi}>
               <Scroll
                 to="about"
+                href="#about"
                 smooth
                 offset={-160}
                 className={styles.menu__item}
@@ -97,6 +98,7 @@ export default function Lp() {
             <li className={styles.headerNavLi}>
               <Scroll
                 to="feature"
+                href="#feature"
                 smooth
                 offset={-160}
                 className={styles.menu__item}
@@ -107,6 +109,7 @@ export default function Lp() {
             <li className={styles.headerNavLi}>
               <Scroll
                 to="howto"
+                href="#howto"
                 smooth
                 offset={-160}
                 className={styles.menu__item}
@@ -117,6 +120,7 @@ export default function Lp() {
             <li className={styles.headerNavLi}>
               <Scroll
                 to="faq"
+                href="#faq"
                 smooth
                 offset={-160}
                 className={styles.menu__item}
