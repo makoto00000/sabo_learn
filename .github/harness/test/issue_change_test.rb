@@ -413,8 +413,8 @@ class IssueChangeTest < Minitest::Test
   def test_code_written_by_claude_never_runs_next_to_the_token
     jobs = wf("issue_attempt")["jobs"]
     with_token = jobs.select { |_, j| j.to_s.include?("CLAUDE_CODE_OAUTH_TOKEN") }.keys
-    assert_equal ["edit"], with_token
-    refute_match(/npm |bundle /, jobs["edit"]["steps"].map { |s| s["run"] }.join)
+    assert_equal %w[edit review], with_token
+    with_token.each { |name| refute_match(/npm |bundle /, jobs[name]["steps"].map { |s| s["run"] }.join) }
   end
 
   def test_only_the_job_without_claude_and_without_its_code_can_write
@@ -433,7 +433,7 @@ class IssueChangeTest < Minitest::Test
     Dir.mktmpdir do |dir|
       File.write("#{dir}/gh", "#!/bin/sh\necho \"$@\" >> calls\n")
       File.chmod(0o755, "#{dir}/gh")
-      empty = %w[REFUSED COMMENT PLAN URL FAILED].to_h { |k| [k, ""] }
+      empty = %w[REFUSED COMMENT PLAN URL FAILED STOPPED].to_h { |k| [k, ""] }
       base = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "RUN_URL" => "RUN", "REPO" => "o/r", "ISSUE_NUMBER" => "157" }
       out, status = Open3.capture2e(base.merge(empty, env), "bash", "-e", "-c", script, chdir: dir)
       assert status.success?, out
@@ -447,6 +447,7 @@ class IssueChangeTest < Minitest::Test
     assert_equal "質問\n", report("COMMENT" => "質問")
     assert_match(/PRを作った: URL.*Approve workflows to run/m, report("COMMENT" => "計画", "PLAN" => "{}", "URL" => "URL"))
     assert_match(/3回直したが.*jest.*計画/m, report("COMMENT" => "計画", "PLAN" => "{}", "FAILED" => "jest"))
+    assert_match(/審査で止まった.*公開できない.*計画/m, report("COMMENT" => "計画", "PLAN" => "{}", "STOPPED" => "公開できない", "FAILED" => "審査"))
     assert_match(/途中で止まった.*RUN.*計画/m, report("COMMENT" => "計画", "PLAN" => "{}"))
     assert_match(/調査が途中で止まった/, report({}))
   end
@@ -454,8 +455,8 @@ class IssueChangeTest < Minitest::Test
   def test_three_attempts_at_most
     jobs = wf("issue_plan")["jobs"]
     assert_equal %w[attempt_1 attempt_2 attempt_3], jobs.select { |_, j| j["uses"] }.keys
-    assert_includes jobs["attempt_2"]["if"], "needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true'"
-    assert_includes jobs["attempt_3"]["if"], "needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true'"
+    assert_includes jobs["attempt_2"]["if"], "needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true' && needs.attempt_1.outputs.stopped == ''"
+    assert_includes jobs["attempt_3"]["if"], "needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true' && needs.attempt_2.outputs.stopped == ''"
   end
 
   def test_the_scripts_that_judge_are_copied_before_claude_runs

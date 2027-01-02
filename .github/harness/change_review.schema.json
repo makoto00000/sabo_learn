@@ -1,0 +1,755 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "security",
+  "test",
+  "document",
+  "impact",
+  "log",
+  "ai",
+  "existing_problems"
+ ],
+ "properties": {
+  "security": {
+   "type": "object",
+   "description": "セキュリティ",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "test": {
+   "type": "object",
+   "description": "テスト",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "document": {
+   "type": "object",
+   "description": "ドキュメント",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "impact": {
+   "type": "object",
+   "description": "影響範囲",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "log": {
+   "type": "object",
+   "description": "ログとエラーの扱い",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "ai": {
+   "type": "object",
+   "description": "AIがやりがちな誤り",
+   "additionalProperties": false,
+   "required": [
+    "findings",
+    "answer",
+    "reason"
+   ],
+   "properties": {
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "severity",
+       "file",
+       "line",
+       "quote",
+       "happens",
+       "fix",
+       "weak_points"
+      ],
+      "properties": {
+       "severity": {
+        "type": "string",
+        "enum": [
+         "Critical",
+         "Major",
+         "Minor",
+         "Nit"
+        ]
+       },
+       "file": {
+        "type": "string",
+        "description": "リポジトリの一番上からのパス"
+       },
+       "line": {
+        "type": "integer"
+       },
+       "quote": {
+        "type": "string",
+        "description": "その行の全体をそのまま。1行だけ"
+       },
+       "happens": {
+        "type": "string",
+        "description": "何をすると、何が起きるか"
+       },
+       "fix": {
+        "type": "string",
+        "description": "どう直すか。1〜2文"
+       },
+       "weak_points": {
+        "type": "object",
+        "description": "この指摘の文章は、次のことに当たるか",
+        "additionalProperties": false,
+        "required": [
+         "permission",
+         "others_data",
+         "secrets",
+         "abuse"
+        ],
+        "properties": {
+         "permission": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "ログインや権限の確認に、足りないところや抜けがあること"
+         },
+         "others_data": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+         },
+         "secrets": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+         },
+         "abuse": {
+          "type": "string",
+          "enum": [
+           "はい",
+           "いいえ",
+           "分からない"
+          ],
+          "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+         }
+        }
+       }
+      }
+     }
+    },
+    "answer": {
+     "type": "string",
+     "enum": [
+      "問題なし",
+      "指摘あり",
+      "分からない"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "description": "何を読んで、そう答えたか。1〜2文"
+    }
+   }
+  },
+  "existing_problems": {
+   "type": "array",
+   "description": "この変更とは関係なく、前からある問題。なければ空",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "file",
+     "line",
+     "happens"
+    ],
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "パス"
+     },
+     "line": {
+      "type": "integer"
+     },
+     "happens": {
+      "type": "string",
+      "description": "何をすると、何が起きるか"
+     }
+    }
+   }
+  }
+ }
+}

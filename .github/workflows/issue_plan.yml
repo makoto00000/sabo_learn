@@ -4,7 +4,7 @@ run-name: "Issue to PR #${{ github.event.issue.number || inputs.issue_number }}"
 # When a person puts the ai-implement label on an issue:
 #   check      a script refuses issues it must not work on
 #   plan       Claude investigates with read-only tools; it ends here with a comment when something is left to decide
-#   attempt_N  Claude changes files, then scripts check the change (issue_attempt.yml); three times at most
+#   attempt_N  Claude changes files, then scripts check the change and another Claude reviews it (issue_attempt.yml); three times at most
 #   open_pr    a script inspects the change again and opens the pull request; a person merges it
 #   report     comments on the issue and takes the label off
 # To run it again, edit the issue and put the label on again.
@@ -173,7 +173,7 @@ jobs:
 
   attempt_2:
     needs: [check, plan, attempt_1]
-    if: needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true'
+    if: needs.attempt_1.result == 'success' && needs.attempt_1.outputs.passed != 'true' && needs.attempt_1.outputs.stopped == ''
     uses: ./.github/workflows/issue_attempt.yml
     with:
       number: 2
@@ -185,7 +185,7 @@ jobs:
 
   attempt_3:
     needs: [check, plan, attempt_2]
-    if: needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true'
+    if: needs.attempt_2.result == 'success' && needs.attempt_2.outputs.passed != 'true' && needs.attempt_2.outputs.stopped == ''
     uses: ./.github/workflows/issue_attempt.yml
     with:
       number: 3
@@ -221,8 +221,9 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: change-of-attempt-${{ env.ATTEMPT }}
+          pattern: "*-of-attempt-${{ env.ATTEMPT }}"
           path: ${{ runner.temp }}/in
+          merge-multiple: true
 
       - name: Inspect the change again
         env:
@@ -234,7 +235,8 @@ jobs:
           git apply --index "$RUNNER_TEMP/in/change.patch"
           problems=$(ruby "$RUNNER_TEMP/harness/issue_change.rb" inspect "$RUNNER_TEMP/plan.json")
           if [ -n "$problems" ]; then echo "::error::The change does not pass the inspection"; echo "$problems"; exit 1; fi
-          ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/in/shown.json" "$ATTEMPT" > "$RUNNER_TEMP/body.md"
+          ruby "$RUNNER_TEMP/harness/change_review.rb" section "$RUNNER_TEMP/in/review.json" > "$RUNNER_TEMP/review.md"
+          ruby "$RUNNER_TEMP/harness/issue_change.rb" body "$ISSUE_NUMBER" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/in/shown.json" "$ATTEMPT" "$RUNNER_TEMP/review.md" > "$RUNNER_TEMP/body.md"
           ruby "$RUNNER_TEMP/harness/issue_change.rb" title "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/title"
           { cat "$RUNNER_TEMP/title"; echo; cat "$RUNNER_TEMP/body.md"; printf '\n```diff\n'; git diff --cached; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -272,13 +274,16 @@ jobs:
           PLAN: ${{ needs.plan.outputs.plan }}
           URL: ${{ needs.open_pr.outputs.url }}
           FAILED: ${{ needs.attempt_3.outputs.failed }}
+          STOPPED: ${{ needs.attempt_1.outputs.stopped || needs.attempt_2.outputs.stopped || needs.attempt_3.outputs.stopped }}
         run: |
           if [ -n "$REFUSED" ]; then
             printf 'このissueは、AIに直させる条件を満たさない。\n\n%s\n' "$(printf '%s\n' "$REFUSED" | sed 's/^/- /')" > body.md
           elif [ -n "$URL" ]; then
             printf 'PRを作った: %s\n\nCIは承認待ちになる。PRの画面で「Approve workflows to run」を押すと動く。マージするかは、差分を見て決める。\n' "$URL" > body.md
+          elif [ -n "$PLAN" ] && [ -n "$STOPPED" ]; then
+            printf '検査には通ったが、審査で止まったので、PRは作っていない。手元のClaude Codeで進める。\n\n理由: %s\n\n実行ログ: %s\n\n%s\n' "$STOPPED" "$RUN_URL" "$COMMENT" > body.md
           elif [ -n "$PLAN" ] && [ -n "$FAILED" ]; then
-            printf '3回直したが、検査に通らなかったので、PRは作っていない。最後に落ちた検査: %s\n\n実行ログ: %s\n\n%s\n' "$FAILED" "$RUN_URL" "$COMMENT" > body.md
+            printf '3回直したが、検査か審査に通らなかったので、PRは作っていない。最後に通らなかったもの: %s\n\n実行ログ: %s\n\n%s\n' "$FAILED" "$RUN_URL" "$COMMENT" > body.md
           elif [ -n "$PLAN" ]; then
             printf '計画のあと、途中で止まった。PRは作っていない。\n\n実行ログ: %s\n\n%s\n' "$RUN_URL" "$COMMENT" > body.md
           elif [ -n "$COMMENT" ]; then
