@@ -1,0 +1,62 @@
+{
+  "src/app/features/home/components/contentTab/ContentTab.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 2
+    }
+  },
+  "src/app/features/home/components/homeContent/setting/music/playlist/Card.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  },
+  "src/app/features/home/components/homeContent/setting/wallpaper/SelectWallpaper.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 2
+    }
+  },
+  "src/app/features/home/components/homeContent/setting/wallpaper/WallpaperSetting.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 2
+    }
+  },
+  "src/app/features/home/components/homeContent/shop/components/music/MusicShop.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  },
+  "src/app/features/home/components/homeContent/shop/components/wallpaper/WallpaperShop.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  },
+  "src/app/features/home/components/sideNav/Sidebar.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 3
+    }
+  },
+  "src/app/features/home/components/userInfo/UserInfo.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 2
+    }
+  },
+  "src/app/features/room/components/Loading/Carousel.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  },
+  "src/app/features/room/components/MultiRoom.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  },
+  "src/app/features/room/components/MusicPlayer.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 7
+    }
+  },
+  "src/app/features/room/components/SoloRoom.tsx": {
+    "local/click-target-has-keyboard-access": {
+      "count": 1
+    }
+  }
+}
