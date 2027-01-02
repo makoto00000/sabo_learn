@@ -33,7 +33,7 @@ module Recurrence
   def refusals(pull, files)
     paths = files.map { |f| f["filename"] }
     [("マージされていない" unless pull["merged"]),
-     ("develop へのPRではない" unless pull.dig("base", "ref") == "develop"),
+     ("develop へのPRではない" unless pull.dig("base", "ref") == "try/base"),
      ("issueを直すAIのPRではない" unless pull.dig("user", "login") == IssuePlan::BOT && issue(pull) && pull.dig("head", "repo", "full_name") == pull.dig("base", "repo", "full_name")),
      ("画面（#{APP}src）を変えていない" if paths.none? { |p| p.start_with?("#{APP}src/") }),
      ("画面のほかも変えている。今は画面の修正だけを対象にする" unless paths.all? { |p| p.start_with?(APP) }),

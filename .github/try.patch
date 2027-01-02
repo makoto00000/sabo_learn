@@ -1,0 +1,25 @@
+commit 6b22c8e6a1f12a5ae223522e9694c83ebd60a162
+Author: makoto00000 <65654634+makoto00000@users.noreply.github.com>
+Date:   Sat Jan 2 21:37:21 2027 +0900
+
+    test: #175の修正を戻す（試し）
+
+diff --git a/frontend/app/src/app/lp/page.tsx b/frontend/app/src/app/lp/page.tsx
+index 2282b31..8ae7a69 100644
+--- a/frontend/app/src/app/lp/page.tsx
++++ b/frontend/app/src/app/lp/page.tsx
+@@ -57,9 +57,11 @@ export default function Lp() {
+               </li>
+             </ul>
+           </nav>
+-          <Link className={styles.loginButton} to="/login">
+-            ログイン
+-          </Link>
++          <button className={styles.loginButton}>
++            <Link className={styles.loginButtonLink} to="/login">
++              ログイン
++            </Link>
++          </button>
+         </div>
+       </header>
+ 

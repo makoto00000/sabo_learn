@@ -1,0 +1,24 @@
+name: Try Fix
+on:
+  push:
+    branches: [ try/base ]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  fix:
+    if: "!contains(github.event.head_commit.message, 'AI:')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c ai/issue-173
+          git apply -R .github/try.patch
+          git add frontend
+          git commit -qm "AI: issue #173 (try)"
+          git push -qf origin ai/issue-173
+          gh pr create --base try/base --head ai/issue-173 --title "fix: 試し（あとで閉じます）" --body "recurrence.yml の試し。見つけた別の問題: なし"

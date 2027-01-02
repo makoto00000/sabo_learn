@@ -28,7 +28,7 @@ on:
         default: false
   pull_request:
     types: [closed]
-    branches: [ develop ]
+    branches: [ try/base ]
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
   # The script looks at the same things again. Here they keep a run from starting for every pull request.
   check:
     if: >-
-      github.event_name == 'workflow_dispatch' || (vars.AI_RECURRENCE == 'true' && github.event.pull_request.merged
+      github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged
       && github.event.pull_request.user.login == 'github-actions[bot]' && startsWith(github.head_ref, 'ai/issue-'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -308,7 +308,7 @@ jobs:
           git commit --quiet -m "AI: rule from #$PR" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
           # shellcheck disable=SC2016
           git -c credential.helper= -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push --quiet --force origin "$branch"
-          url=$(gh pr create -R "$REPO" --base develop --head "$branch" --title "$(cat "$RUNNER_TEMP/pull/title")" --body-file "$RUNNER_TEMP/pull/body.md")
+          url=$(gh pr create -R "$REPO" --base try/base --head "$branch" --title "$(cat "$RUNNER_TEMP/pull/title")" --body-file "$RUNNER_TEMP/pull/body.md")
           echo "url=$url" | tee -a "$GITHUB_OUTPUT"
 
   # A fix that no rule is made from gets no comment.
