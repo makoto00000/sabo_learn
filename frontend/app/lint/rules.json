@@ -1,3 +1,4 @@
 [
-  { "name": "local/form-control-has-name", "files": ["src/**/*.tsx"] }
+  { "name": "local/form-control-has-name", "files": ["src/**/*.tsx"] },
+  { "name": "local/no-nested-interactive", "files": ["src/**/*.tsx"] }
 ]
