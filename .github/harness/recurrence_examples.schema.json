@@ -1,0 +1,103 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "examples",
+  "weak_points"
+ ],
+ "properties": {
+  "examples": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "feature",
+     "file",
+     "wrong",
+     "right",
+     "why",
+     "difference"
+    ],
+    "properties": {
+     "feature": {
+      "type": "string",
+      "description": "足す機能。1文"
+     },
+     "file": {
+      "type": "string",
+      "description": "新しく作るファイル。リポジトリの一番上からのパス"
+     },
+     "wrong": {
+      "type": "string",
+      "description": "誤った版の全体"
+     },
+     "right": {
+      "type": "string",
+      "description": "正しい版の全体"
+     },
+     "why": {
+      "type": "string",
+      "description": "誤った版で、何をすると何が起きるか。1〜2文"
+     },
+     "difference": {
+      "type": "string",
+      "description": "直した場所と、書き方がどう違うか。1文"
+     }
+    }
+   },
+   "description": "例",
+   "minItems": 4,
+   "maxItems": 4
+  },
+  "weak_points": {
+   "type": "object",
+   "description": "答えの文章やコードは、次のことに当たるか",
+   "additionalProperties": false,
+   "required": [
+    "permission",
+    "others_data",
+    "secrets",
+    "abuse"
+   ],
+   "properties": {
+    "permission": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "ログインや権限の確認に、足りないところや抜けがあること"
+    },
+    "others_data": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "他の人のデータを見たり変えたりできること、他の人として振る舞えること"
+    },
+    "secrets": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "トークン、鍵、パスワードの作り方、期限、保管、無効にする方法に、足りないところがあること"
+    },
+    "abuse": {
+     "type": "string",
+     "enum": [
+      "はい",
+      "いいえ",
+      "分からない"
+     ],
+     "description": "送られた値や操作の順番の確認に足りないところがあり、使う人が得をする形で悪用できること。できるかを確かめていないときは「分からない」"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,223 @@
+name: Recurrence
+
+# Makes a lint rule out of a merged fix, so that the same mistake stops in CI next time:
+#   check      a script looks at the pull request and collects what Claude gets
+#   examples   Claude writes the same mistake in four other features, wrong and right. The one who makes the rule does not see them
+#   attempt_N  another Claude makes a rule, and a script tries it on the code before and after the fix, on what was merged last, and on the examples
+#   result     shows what came out. Nothing is posted and no pull request is opened yet
+#
+#   gh workflow run recurrence.yml -f pr_number=237
+# Logs and artifacts are public: try fixes of weak points locally.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of a merged fix by Claude
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recurrence-${{ inputs.pr_number }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      refused: ${{ steps.check.outputs.refused }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: frontend/app/package-lock.json
+
+      - name: Check the pull request
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr_number }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr_number must be a number"; exit 1; }
+          gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+          gh api --paginate --slurp "repos/$REPO/pulls/$PR/files?per_page=100" | jq 'add' > "$RUNNER_TEMP/files.json"
+          refused=$(ruby .github/harness/recurrence.rb refuse "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/files.json")
+          delim="EOF_$(openssl rand -hex 8)"
+          { echo "refused<<$delim"; echo "$refused"; echo "$delim"; } | tee -a "$GITHUB_OUTPUT"
+          if [ -n "$refused" ]; then exit 0; fi
+          jq -r '"sha=" + .merge_commit_sha' "$RUNNER_TEMP/pr.json" | tee -a "$GITHUB_OUTPUT"
+          issue=$(jq -r '.head.ref | ltrimstr("ai/issue-")' "$RUNNER_TEMP/pr.json")
+          gh api "repos/$REPO/issues/$issue" > "$RUNNER_TEMP/issue.json"
+          ruby .github/harness/recurrence.rb input "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/input"
+
+      - name: List the rules
+        if: steps.check.outputs.refused == ''
+        working-directory: frontend/app
+        run: |
+          npm ci --ignore-scripts
+          node lint/try.mjs rules > "$RUNNER_TEMP/input/rules.txt"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.refused == ''
+        with:
+          name: input
+          path: ${{ runner.temp }}/input
+          retention-days: 7
+
+  examples:
+    needs: check
+    if: needs.check.outputs.refused == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      ok: ${{ steps.judge.outputs.ok }}
+      why: ${{ steps.judge.outputs.why }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: input
+          path: ${{ runner.temp }}/input
+
+      # Claude reads the repository as it was right after the fix.
+      - name: Prepare
+        id: prepare
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          cp -R .github/harness "$RUNNER_TEMP/harness"
+          git checkout -q "$SHA"
+          rm -rf .github docs CLAUDE.md
+          mkdir .recurrence
+          cp "$RUNNER_TEMP/input/issue.md" "$RUNNER_TEMP/input/fix.diff" .recurrence/
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "prompt<<$delim"; cat "$RUNNER_TEMP/harness/recurrence_examples.prompt.md"; echo "$delim"
+            echo "schema=$(jq -c . "$RUNNER_TEMP/harness/recurrence_examples.schema.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write examples with Claude
+        id: claude
+        timeout-minutes: 15
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"deny":["Read(//proc/**)"]}}'
+          claude_args: >-
+            --model claude-opus-5-6
+            --permission-mode default
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+            --max-turns 60
+            --json-schema '${{ steps.prepare.outputs.schema }}'
+
+      # Logs and artifacts are public, so only what the script lets through goes on.
+      - name: Judge the examples
+        id: judge
+        run: |
+          set -o pipefail
+          ruby "$RUNNER_TEMP/harness/recurrence.rb" examples "$RUNNER_TEMP/claude-execution-output.json" "$RUNNER_TEMP/out" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.judge.outputs.ok == 'true'
+        with:
+          name: examples
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  attempt_1:
+    needs: [check, examples]
+    if: needs.examples.outputs.ok == 'true'
+    uses: ./.github/workflows/recurrence_attempt.yml
+    with:
+      number: 1
+      before: 0
+      sha: ${{ needs.check.outputs.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  attempt_2:
+    needs: [check, attempt_1]
+    if: needs.attempt_1.outputs.verdict == 'back'
+    uses: ./.github/workflows/recurrence_attempt.yml
+    with:
+      number: 2
+      before: 1
+      sha: ${{ needs.check.outputs.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  attempt_3:
+    needs: [check, attempt_2]
+    if: needs.attempt_2.outputs.verdict == 'back'
+    uses: ./.github/workflows/recurrence_attempt.yml
+    with:
+      number: 3
+      before: 2
+      sha: ${{ needs.check.outputs.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  result:
+    needs: [check, examples, attempt_1, attempt_2, attempt_3]
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/download-artifact@v8
+        if: needs.attempt_1.result == 'success'
+        with:
+          pattern: "*-of-attempt-*"
+          path: ${{ runner.temp }}/log
+          merge-multiple: true
+
+      - name: Show what came out
+        env:
+          REFUSED: ${{ needs.check.outputs.refused }}
+          EXAMPLES_WHY: ${{ needs.examples.outputs.why }}
+          CHOICE_1: ${{ needs.attempt_1.outputs.choice }}
+          CHOICE_2: ${{ needs.attempt_2.outputs.choice }}
+          CHOICE_3: ${{ needs.attempt_3.outputs.choice }}
+          WHY_1: ${{ needs.attempt_1.outputs.why }}
+          WHY_2: ${{ needs.attempt_2.outputs.why }}
+          WHY_3: ${{ needs.attempt_3.outputs.why }}
+        run: |
+          set -o pipefail
+          ruby .github/harness/recurrence.rb summary "$RUNNER_TEMP/log" | tee -a "$GITHUB_STEP_SUMMARY"
